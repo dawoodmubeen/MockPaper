@@ -134,6 +134,18 @@ def test_state(env, state):
     assert not cloud.sessions
 
 
+def test_admin_pagination(env):
+    browser, cloud = env
+    sign_in(browser, cloud)
+    cloud.get("ada").labels = ["admin"]
+    for n in range(20):
+        cloud.create(str(n), f"student{n}@example.com", name="Demo")
+    page = browser.get("/api/admin/users").json()
+    assert len(page["users"]) == 20
+    assert page["next_cursor"] == page["users"][-1]["id"]
+    assert set(page["users"][0]) == {"role", "email", "id"}
+
+
 def test_non_google_session_denied(env):
     browser, cloud = env
     sign_in(browser, cloud)

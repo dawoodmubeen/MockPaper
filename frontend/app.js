@@ -115,6 +115,15 @@ function studentDashboard() {
   for (const name of ['Subjects','Documents','Examinations']) text('article',name,modules)
 }
 
+function adminDashboard() {
+  text('h1','Admin dashboard')
+  text('p','Welcome, '+user.profile.display_name)
+  const card = text('article','')
+  text('h2','User directory',card)
+  text('p','Review account emails and assigned roles.',card)
+  link(card,'View application users','users')
+}
+
 function render() {
   revision++
   screen.replaceChildren()
@@ -136,7 +145,7 @@ function render() {
     location.replace('#'+home)
     return
   }
-  if (route==='admin' && !admin || route==='student' && admin) return text('h1','Access denied')
+  if (route==='login-failed') return text('h1','Sign-in failed')
   link(nav,'Profile','profile')
   if (admin) link(nav,'Users','users')
   const logout = text('button','Sign out',nav)
@@ -153,6 +162,7 @@ function render() {
       logout.disabled=false
     }
   }
+  if ((route==='admin' && !admin) || (route==='student' && admin)) return text('h1','Access denied')
   if (route==='users') return admin ? list() : text('h1','Access denied')
   if (route==='edit') return form('Save profile', fields, async (data, version)=>{
     const updated=await api('profile','PATCH',data)
@@ -170,6 +180,7 @@ function render() {
     }
     return link(screen,'Edit profile','edit')
   }
+  if (admin) return adminDashboard()
   studentDashboard()
 }
 
