@@ -1,5 +1,7 @@
 # Appwrite grants
 
+Sprint 2 adds document_pages, question_marking and file_cleanup with empty table and row grants. The PDF bucket has no client grants and file security disabled. Files have empty permissions. Only the authenticated backend may read a PDF after checking its document owner. Student ownership is checked on subjects, documents, examinations, questions, options and marking data. Admin accounts have directory access only.
+
 | Resource | Table grants | Row security | Row grants |
 | --- | --- | --- | --- |
 | users | None | Enabled | Read for user matching the row ID |

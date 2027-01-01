@@ -33,7 +33,7 @@ async def lifespan(app):
 
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
-COOKIE = "mockpaper"
+from backend.session import COOKIE, account, current
 OPTIONS = dict(httponly=True, secure=SECURE, samesite="lax", path="/api")
 attempts = {}
 lock = Lock()
@@ -70,7 +70,8 @@ async def guard(request: Request, call_next):
 async def validation(request, exc):
     # Avoid returning raw validation inputs or untrusted extra field names.
     fields = [str(item["loc"][-1]) for item in exc.errors() if item["type"] != "extra_forbidden"]
-    return JSONResponse(dict(code="invalid", message="Check the highlighted fields.", fields=fields), 422)
+    messages = [item["msg"].removeprefix("Value error, ") for item in exc.errors() if item["type"]=="value_error"]
+    return JSONResponse(dict(code="invalid", message=" ".join(messages) or "Check the submitted fields.", fields=fields), 422)
 
 
 @app.exception_handler(AppwriteException)
@@ -113,20 +114,6 @@ def google(response: Response):
         return error(503, "provider", "Google sign-in is unavailable. Check the Appwrite provider settings.")
     response.set_cookie(STATE_COOKIE, state, max_age=600, **STATE_OPTIONS)
     return {"url": url}
-
-
-def account(request):
-    secret = request.cookies.get(COOKIE)
-    if not secret or not secret.isascii() or not secret.isprintable():
-        raise AppwriteException("Missing session", 401, "user_session_not_found")
-    return Account(client(secret))
-
-
-def current(request: Request):
-    auth = account(request)
-    if auth.get_session("current").provider != "google":
-        raise AppwriteException("Google sign-in required", 401)
-    return auth.get()
 
 
 def identity(user, row):
@@ -212,6 +199,7 @@ async def workspace_error(request, exc):
     return error(exc.status, exc.code, exc.message)
 
 
+from backend import documents, examinations
 app.include_router(router)
 assets = Path(__file__).resolve().parents[1] / "frontend"
 app.mount("/assets", StaticFiles(directory=assets), name="assets")

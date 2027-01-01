@@ -7,7 +7,14 @@ header > a { font: bold 1.7rem Georgia; text-decoration: none }
 main { width: min(92%, 680px); margin: 4rem auto; overflow-wrap: anywhere }
 h1 { font: 2.5rem Georgia; margin: 1rem 0 }
 a { color: #006858; text-underline-offset: .25em }
-label, input, textarea { display: block; width: 100%; margin: .6rem 0 }
+label, input, textarea, select { display: block; width: 100%; margin: .6rem 0 }
+select { font: inherit; padding: .65rem }
+input[type=radio], input[type=checkbox] { display: inline; width: auto; margin-left: .6rem }
+fieldset { border: 1px solid #bdcbc7; margin: 1rem 0 }
+article + article { margin-top: .8rem }
+.modules article { margin-top: 0 }
+article button, article a { margin: .4rem .6rem .4rem 0 }
+section > a, section > button { display: inline-block; margin: .5rem .8rem .5rem 0 }
 input, textarea, button { font: inherit; padding: .65rem; border: 1px solid #7b918e; border-radius: .35rem }
 button { background: #006858; color: white; padding: .6rem 1.3rem; cursor: pointer }
 button:disabled { opacity: .65 }

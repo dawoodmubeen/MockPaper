@@ -3,7 +3,8 @@ from time import monotonic, sleep
 from appwrite.exception import AppwriteException
 from appwrite.services.tables_db import TablesDB
 
-from backend.config import DB, client, table
+from backend.config import DB, client, table, BUCKET
+from appwrite.services.storage import Storage
 from scripts.schema import TABLES, INDEXES
 
 
@@ -54,7 +55,7 @@ def setup(db):
         for field, spec in fields.items():
             key = field.rstrip("?")
             required = key == field
-            kind = {bool:"boolean", int:"integer", float:"float", "datetime":"datetime"}.get(spec, "varchar")
+            kind = {bool:"boolean", int:"integer", float:"float", "datetime":"datetime", "text":"text"}.get(spec, "varchar")
             extra = {"size": spec} if kind == "varchar" else {}
             create = getattr(db, "create_" + kind + "_column")
             ready(lambda: db.get_column(*ref, key),
@@ -63,6 +64,8 @@ def setup(db):
         for columns in INDEXES.get(name, []):
             key = "by_" + "_".join(columns)
             kind = "unique" if name in ("answers", "results") else "key"
+            if name in ("document_pages","file_cleanup","question_marking"):
+                kind = "unique"
             if columns in (("name",), ("description",), ("title",)):
                 kind = "fulltext"
             ready(lambda: db.get_index(*ref, key),
@@ -71,8 +74,27 @@ def setup(db):
         print(name, "ready")
 
 
+def bucket(storage):
+    resource = ensure(lambda: storage.get_bucket(BUCKET), lambda: storage.create_bucket(
+        BUCKET, "MockPaper PDFs", permissions=[], file_security=False, maximum_file_size=5000000,
+        allowed_file_extensions=["pdf"], encryption=True, antivirus=True, transformations=False))
+    if (resource.permissions or resource.filesecurity or not resource.enabled or
+            resource.allowedfileextensions != ["pdf"] or resource.maximumfilesize != 5000000):
+        raise RuntimeError("Incompatible private PDF bucket")
+    print("PDF bucket ready")
+
+
 if __name__ == "__main__":
+    from pathlib import Path
+    import os
+    from dotenv import dotenv_values
+    if Path(".env.provision").exists():
+        key = dotenv_values(".env.provision").get("APPWRITE_KEY")
+        if not key:
+            raise SystemExit("Missing APPWRITE_KEY in .env.provision")
+        os.environ["APPWRITE_KEY"] = key
     try:
         setup(TablesDB(client()))
+        bucket(Storage(client()))
     except AppwriteException as exc:
         raise SystemExit(f"Setup failed ({exc.code}). Check scopes and resources.") from None

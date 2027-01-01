@@ -4,7 +4,7 @@ import pytest
 from appwrite.exception import AppwriteException
 from fastapi.testclient import TestClient
 
-from backend import main, store
+from backend import main, store, session
 from scripts import seed_demo, setup_appwrite
 
 class Cloud:
@@ -84,6 +84,8 @@ def env(monkeypatch):
     monkeypatch.setattr(main, "client", lambda session=None: session)
     monkeypatch.setattr(store, "client", lambda: cloud)
     monkeypatch.setattr(main, "Account", lambda token: Session(cloud, token))
+    monkeypatch.setattr(session, "Account", lambda token: Session(cloud, token))
+    monkeypatch.setattr(session, "client", lambda token: token)
     for module in (store, main):
         monkeypatch.setattr(module, "TablesDB", lambda client: cloud)
     monkeypatch.setattr(main, "Users", lambda client: cloud)
