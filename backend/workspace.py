@@ -101,6 +101,8 @@ def filters_for(**values):
 def search(value, *fields):
     if not value:
         return []
+    if len(value)>100:
+        raise Problem(422,"search","Search is limited to 100 characters.")
     value = value.strip()
     if len(value)<3:
         raise Problem(422,"search","Enter three or more characters.")

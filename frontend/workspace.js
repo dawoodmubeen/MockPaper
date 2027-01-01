@@ -102,11 +102,14 @@ export async function subjectPicker(form, value='') {
   select.required=true
   text('option','Choose a subject',select).value=''
   let cursor
-  do {
-    const page=await api('subjects'+(cursor?'?cursor='+encodeURIComponent(cursor):''))
+  const more=action(form,'More subjects',async()=>load())
+  async function load() {
+    const page=await api('subjects?status=all'+(cursor?'&cursor='+encodeURIComponent(cursor):''))
     for (const item of page.items) text('option',item.name,select).value=item.id
     cursor=page.next_cursor
-  } while (cursor && select.options.length<101)
+    more.hidden=!cursor
+  }
+  await load()
   select.value=value
   return select
 }
@@ -260,13 +263,20 @@ async function sources(form,subject,selected=[]) {
     group.replaceChildren()
     text('legend','Source documents',group)
     if (!subject.value) return
-    const page=await api('documents?subject_id='+encodeURIComponent(subject.value))
-    if (request!==version) return
-    for (const doc of page.items) {
-      const check=input(group,'source_ids',doc.title,'checkbox',doc.id)
-      check.checked=selected.includes(doc.id)
+    let cursor
+    const more=action(group,'More documents',async()=>append())
+    async function append() {
+      const page=await api('documents?subject_id='+encodeURIComponent(subject.value)+(cursor?'&cursor='+encodeURIComponent(cursor):''))
+      if (request!==version) return
+      for (const doc of page.items) {
+        const check=input(group,'source_ids',doc.title,'checkbox',doc.id)
+        check.checked=selected.includes(doc.id)
+      }
+      if (!page.items.length) text('p','No documents for this subject.',group)
+      cursor=page.next_cursor
+      more.hidden=!cursor
     }
-    if (!page.items.length) text('p','No documents for this subject.',group)
+    await append()
   }
   subject.onchange=()=>load().catch(showError)
   await load()

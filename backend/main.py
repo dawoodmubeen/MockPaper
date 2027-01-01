@@ -70,7 +70,8 @@ async def guard(request: Request, call_next):
 async def validation(request, exc):
     # Avoid returning raw validation inputs or untrusted extra field names.
     fields = [str(item["loc"][-1]) for item in exc.errors() if item["type"] != "extra_forbidden"]
-    return JSONResponse(dict(code="invalid", message="Check the highlighted fields.", fields=fields), 422)
+    messages = [item["msg"].removeprefix("Value error, ") for item in exc.errors() if item["type"]=="value_error"]
+    return JSONResponse(dict(code="invalid", message=" ".join(messages) or "Check the submitted fields.", fields=fields), 422)
 
 
 @app.exception_handler(AppwriteException)

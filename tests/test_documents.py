@@ -58,6 +58,18 @@ def test_pdf_limits(monkeypatch):
     assert exc.value.status==413
 
 
+def test_demo_rerun(env,files):
+    from scripts.seed_workspace import populate, COURSES
+    from backend.workspace import Workspace
+    ws=Workspace("mockpaper-demo-1",env[1])
+    for _ in range(2):
+        populate(ws,1,COURSES[0])
+    assert len(files.files)==1
+    assert len(env[1].data["questions"])==3
+    assert len(env[1].data["question_marking"])==3
+    assert env[1].data["examinations"]["mp-demo-exam-1"].data["status"]=="ready"
+
+
 def test_replacement(env,files,monkeypatch):
     browser,db,actor=env
     db.create_row("db","subjects","subject",dict(owner_id="first",status="active"))

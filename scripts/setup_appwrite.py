@@ -85,6 +85,14 @@ def bucket(storage):
 
 
 if __name__ == "__main__":
+    from pathlib import Path
+    import os
+    from dotenv import dotenv_values
+    if Path(".env.provision").exists():
+        key = dotenv_values(".env.provision").get("APPWRITE_KEY")
+        if not key:
+            raise SystemExit("Missing APPWRITE_KEY in .env.provision")
+        os.environ["APPWRITE_KEY"] = key
     try:
         setup(TablesDB(client()))
         bucket(Storage(client()))
