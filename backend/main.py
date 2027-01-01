@@ -1,4 +1,14 @@
+from contextlib import asynccontextmanager
 from collections import deque
+from pathlib import Path
+
+from appwrite.query import Query
+from appwrite.services.users import Users
+from appwrite.services.tables_db import TablesDB
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from backend.config import DB, table
+from backend.models import Member, Page
 from datetime import datetime
 from threading import Lock
 from time import monotonic
@@ -13,9 +23,6 @@ from fastapi.responses import JSONResponse
 from backend.config import ORIGIN, SECURE, client
 from backend.models import Identity, Login, Profile, Register
 from backend.store import profile
-
-from contextlib import asynccontextmanager
-
 
 @asynccontextmanager
 async def lifespan(app):
@@ -67,6 +74,8 @@ async def validation(request, exc):
 async def upstream(request, exc):
     if exc.code == 401 and exc.type != "general_unauthorized_scope":
         return error(401, "auth", "Check your credentials or sign in again.")
+    if exc.code == 403:
+        return error(403, "forbidden", "Access denied.")
     if exc.code == 409:
         return error(409, "conflict", "Account already exists or data conflicts.")
     if exc.code == 429:
@@ -98,7 +107,7 @@ def register(data: Register):
 
 def account(request):
     secret = request.cookies.get(COOKIE)
-    if not secret:
+    if not secret or not secret.isascii() or not secret.isprintable():
         raise AppwriteException("Missing session", 401, "user_session_not_found")
     return Account(client(secret))
 
@@ -120,6 +129,8 @@ def me(user=Depends(current)) -> Identity:
 @app.post("/api/auth/login")
 def login(data: Login, response: Response) -> Identity:
     session = Account(client()).create_email_password_session(data.email, data.password.get_secret_value())
+    if not session.secret:
+        return error(503, "unavailable", "Session unavailable. Check Appwrite permissions.")
     authenticated = Account(client(session.secret))
     try:
         result = me(authenticated.get())
@@ -139,3 +150,36 @@ def logout(request: Request, response: Response):
             raise
     response.delete_cookie(COOKIE, **OPTIONS)
     return {"message":"Signed out."}
+
+
+@app.get("/api/profile")
+def read_profile(user=Depends(current)) -> Profile:
+    return me(user).profile
+
+
+@app.patch("/api/profile")
+def update_profile(data: Profile, user=Depends(current)) -> Profile:
+    profile(user)
+    TablesDB(client()).update_row(DB, table("users"), user.id, data.model_dump())
+    return data
+
+
+@app.get("/api/admin/users")
+def members(cursor: str | None = None, user=Depends(current)) -> Page:
+    if "admin" not in user.labels:
+        return error(403, "forbidden", "Administrator access required.")
+    queries = [Query.order_asc("$id"), Query.limit(21)]
+    if cursor:
+        queries.append(Query.cursor_after(cursor))
+    batch = Users(client()).list(queries=queries, total=False).users
+    users = [Member(id=u.id, email=u.email, role="admin" if "admin" in u.labels else "student") for u in batch[:20]]
+    return Page(users=users, next_cursor=users[-1].id if len(batch) > 20 else None)
+
+
+assets = Path(__file__).resolve().parents[1] / "frontend"
+app.mount("/assets", StaticFiles(directory=assets), name="assets")
+
+
+@app.get("/")
+def home():
+    return FileResponse(assets / "index.html")

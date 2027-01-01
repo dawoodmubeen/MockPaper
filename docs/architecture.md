@@ -1,0 +1,9 @@
+# SRS amendment for Sprint 1
+
+This amendment supersedes the SRS database and authentication choices. Appwrite Auth owns credentials, email and server-managed labels. Appwrite Cloud TablesDB replaces SQLite for all application records. Future PDFs use private Appwrite Storage with PyMuPDF extraction in FastAPI. Sprint 3 retains the Python question-generation threads, barrier synchronization and controlled worker failure handling in FastAPI.
+
+The same-origin browser sends JSON to /api. Each authenticated request constructs a new session client from an HttpOnly SameSite=Lax cookie expiring with the Appwrite session. The server validates the exact Origin and custom X-MockPaper header on mutations. No cross-origin access is configured. Login and registration share a per-IP limit of ten attempts per minute per process. Production needs a shared gateway limiter and trusted proxy configuration.
+
+The users row ID equals the Auth ID. Login and session restoration repair missing profiles using that ID and recover concurrent creation conflicts by reading the winner. Display name changes stay in the profile. Email changes require a separate verified workflow. Passwords require 8–256 characters and matching confirmation. Display name requires 1–128 trimmed characters. Institution, study level and bio accept up to 160, 80 and 500 characters respectively.
+
+Sprint 2 should implement subject, document and examination workflows and add at least ten realistic test records per main feature table. The schema uses indexed reference IDs. Before implementing writes, FastAPI must verify each parent exists and that the authenticated owner matches through the entire chain. Reject deletion with dependents until an explicit cleanup workflow exists. Keep grading keys, correct options and rubrics server-only. Future student views must use explicit safe response fields.
