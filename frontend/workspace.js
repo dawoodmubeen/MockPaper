@@ -1,5 +1,5 @@
 import {api, text, link, screen, status, showError, revision, render} from './app.js'
-import {decorate} from './icons.js'
+import {decorate, icon} from './icons.js'
 
 const labels = {subjects:'Subjects',documents:'Documents',examinations:'Examinations'}
 const routes = {}
@@ -58,6 +58,8 @@ export function editor(title, submit) {
   text('h1',title)
   const form=text('form','')
   const button=decorate(text('button','Save',form),'check')
+  button.type='submit'
+  button.hidden=true
   form.onsubmit=event=>{
     event.preventDefault()
     execute(button,()=>submit(new FormData(form)))
@@ -66,43 +68,122 @@ export function editor(title, submit) {
 }
 
 export function finish(form) {
-  form.append(form.querySelector('button'))
+  const submit=form.querySelector('button[type=submit]')
+  form.append(submit)
+  submit.hidden=false
 }
 
 export function go(route, message='') {
-  if (location.hash==='#'+route) render()
-  else location.hash=route
-  if (message) {
-    const notify=()=>{status.textContent=message}
-    if (location.hash==='#'+route) setTimeout(notify,0)
+  if (location.hash==='#'+route) {
+    render()
+    if (message) status.textContent=message
+    return
+  }
+  if (message) window.addEventListener('hashchange',()=>{status.textContent=message},{once:true})
+  location.hash=route
+}
+
+const displayDate = value => new Date(value).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})
+const humanize = value => value[0].toUpperCase()+value.slice(1).replaceAll('_',' ')
+
+function recordCard(parent,name,item) {
+  const path=name+'/'+item.id
+  const card=text('article','',parent)
+  card.className='record-card '+name
+  const top=text('div','',card)
+  top.className='record-top'
+  const tile=text('span','',top)
+  tile.className='icon-tile'
+  tile.append(icon(name))
+  const state=item.status || item.document_type
+  const badge=text('span',humanize(state),top)
+  badge.className='badge '+state
+  const title=link(card,display(item),path)
+  title.className='record-title'
+  const details=name==='subjects'?[item.code,displayDate(item.created_at)]:
+    name==='documents'?[item.page_count+' '+(item.page_count===1?'page':'pages'),displayDate(item.created_at)]:
+    [humanize(item.difficulty),item.duration+' min',item.total_marks+' marks']
+  text('p',details.filter(Boolean).join(' · '),card)
+  if (item.description) text('p',item.description,card).className='summary'
+  const footer=text('div','',card)
+  footer.className='record-footer'
+  const open=link(footer,name==='subjects'?'Open subject':name==='documents'?'View document':item.status==='draft'?'Continue draft':'View paper',path)
+  open.append(icon('arrow'))
+  if (name==='subjects' && item.status==='active') {
+    const upload=link(footer,'Upload PDF','documents/new/'+item.id)
+    upload.className='quick-upload'
   }
 }
 
 function items(parent,name,rows) {
-  if (!rows.length) return text('p','No '+name+' found.',parent)
-  const list=text('ul','',parent)
-  for (const item of rows) {
-    const row=text('li','',list)
-    link(row,display(item),name+'/'+item.id)
-    if (item.status) text('span',' · '+item.status,row)
+  if (!rows.length) {
+    const empty=text('div','',parent)
+    empty.className='empty-state'
+    empty.append(icon(name))
+    text('p','No '+name+' found.',empty)
+    return
   }
+  const grid=text('div','',parent)
+  grid.className='records'
+  for (const item of rows) recordCard(grid,name,item)
 }
 
-export async function dashboard() {
+function sectionTitle(parent,title,destination) {
+  const bar=text('div','',parent)
+  bar.className='section-title'
+  text('h2',title,bar)
+  if (destination) link(bar,'View all',destination).append(icon('arrow'))
+}
+
+export async function dashboard(actions) {
   const version=revision
   status.textContent='Loading workspace…'
   try {
     const stats=await api('dashboard')
     if (version!==revision) return
     status.textContent=''
+    const hasSubjects=stats.active_subjects.count>0
+    if (hasSubjects) {
+      link(actions,'Upload PDF','documents/new').className='secondary'
+      link(actions,'Create exam','examinations/new')
+      actions.firstElementChild.className='secondary'
+    }
     const grid=text('div','')
-    grid.className='modules'
-    for (const [key,title,name] of [['active_subjects','Active subjects','subjects'],['documents','Uploaded documents','documents'],['drafts','Draft examinations','examinations'],['ready','Ready examinations','examinations']]) {
-      const card=text('article','',grid)
-      const heading=link(card,title,name==='examinations' ? name+'/'+(key==='drafts'?'draft':'ready') : name)
-      decorate(heading,name)
-      text('strong',String(stats[key].count),card)
-      items(card,name,stats[key].recent)
+    grid.className='metrics'
+    for (const [key,title,name,target] of [
+      ['active_subjects','Active subjects','subjects','subjects'],
+      ['documents','Documents','documents','documents'],
+      ['drafts','Draft exams','examinations','examinations/draft'],
+      ['ready','Ready exams','check','examinations/ready']
+    ]) {
+      const card=link(grid,'',target)
+      card.className='metric '+key
+      const tile=text('span','',card)
+      tile.className='icon-tile'
+      tile.append(icon(name))
+      const details=text('div','',card)
+      text('strong',String(stats[key].count),details)
+      text('span',title,details)
+      card.append(icon('arrow'))
+    }
+    sectionTitle(screen,'Recent subjects','subjects')
+    if (hasSubjects) items(screen,'subjects',stats.active_subjects.recent)
+    else {
+      const empty=text('article','')
+      empty.className='welcome-card'
+      text('h2','Start with a subject',empty)
+      text('p','Create a subject to organize your PDFs and practice papers.',empty)
+      link(empty,'Add subject','subjects/new')
+    }
+    const recent=[...stats.drafts.recent,...stats.ready.recent]
+      .sort((a,b)=>b.created_at.localeCompare(a.created_at)).slice(0,3)
+    if (recent.length) {
+      sectionTitle(screen,'Recent examinations','examinations')
+      items(screen,'examinations',recent)
+    }
+    if (stats.documents.count) {
+      sectionTitle(screen,'Recent documents','documents')
+      items(screen,'documents',stats.documents.recent)
     }
   } catch (error) {
     if (version===revision) showError(error)
@@ -115,6 +196,7 @@ export async function subjectPicker(form, value='') {
   text('option','Choose a subject',select).value=''
   let cursor
   const more=action(form,'More subjects',async()=>load())
+  more.hidden=true
   async function load() {
     const page=await api('subjects?status=all'+(cursor?'&cursor='+encodeURIComponent(cursor):''))
     for (const item of page.items) text('option',item.name,select).value=item.id
@@ -122,13 +204,19 @@ export async function subjectPicker(form, value='') {
     more.hidden=!cursor
   }
   await load()
+  if (value && !Array.from(select.options).some(o=>o.value===value)) {
+    const subject=await api('subjects/'+encodeURIComponent(value))
+    text('option',subject.name,select).value=value
+  }
   select.value=value
   return select
 }
 
-async function listing(name, initialStatus) {
-  text('h1',labels[name])
-  link(screen,'Add '+name.slice(0,-1),name+'/new')
+async function listing(name, initialStatus, subjectId) {
+  const header=text('div','')
+  header.className='workspace-header'
+  text('h1',labels[name],header)
+  link(header,{subjects:'Add subject',documents:'Upload PDF',examinations:'Create exam'}[name],name+'/new')
   const form=text('form','')
   form.className='filters'
   const query=input(form,'q','Search','search')
@@ -136,7 +224,7 @@ async function listing(name, initialStatus) {
   query.maxLength=100
   for (const [key,type] of Object.entries(filters[name])) {
     if (key==='subject_id') {
-      const picker=await subjectPicker(form)
+      const picker=await subjectPicker(form,subjectId)
       picker.required=false
       picker.options[0].textContent='All subjects'
     } else {
@@ -204,10 +292,18 @@ routes.subjects=async (item,mode)=>{
     go(path)
   })
   remove(path,'subjects')
+  const panels=text('div','')
+  panels.className='subject-panels'
   for (const name of ['documents','examinations']) {
-    text('h2',labels[name])
-    items(screen,name,item[name].items)
-    if (item[name].next_cursor) link(screen,'Browse all '+name,name)
+    const panel=text('article','',panels)
+    decorate(text('h2',labels[name],panel),name)
+    const rows=item[name].items
+    if (rows.length) {
+      const list=text('ul','',panel)
+      for (const row of rows) link(text('li','',list),display(row),name+'/'+row.id)
+    } else text('p',name==='documents'?'Upload a syllabus, notes or past paper.':'Set the marks and add your own questions.',panel)
+    if (archive) link(panel,name==='documents'?'Upload PDF':'Create exam',name+'/new/'+item.id)
+    if (item[name].next_cursor) link(panel,'View all',name+'/subject/'+item.id)
   }
 }
 
@@ -237,7 +333,14 @@ routes.documents=async (item,mode)=>{
     input(form,'document_type','Document type',kinds,item?.document_type || kinds[0])
     if (!item) {
       pdfField(form)
-      await subjectPicker(form)
+      const file=form.elements.file
+      file.onchange=()=>{
+        if (!form.elements.title.value && file.files.length) {
+          form.elements.title.value=file.files[0].name.replace(/\.pdf$/i,'').slice(0,160)
+        }
+      }
+      await subjectPicker(form,mode)
+      form.querySelector('button[type=submit]').lastChild.textContent='Upload PDF'
     }
     return finish(form)
   }
@@ -245,6 +348,7 @@ routes.documents=async (item,mode)=>{
   text('p',item.filename+' · '+item.page_count+' pages · '+item.file_size+' bytes')
   text('p',item.document_type+' · '+item.extraction_status)
   link(screen,'View subject','subjects/'+item.subject_id)
+  link(screen,'Create exam','examinations/new/'+item.subject_id+'/'+item.id)
   const preview=decorate(text('a','Preview PDF'),'preview')
   preview.href='/api/'+path+'/file'
   preview.target='_blank'
@@ -260,6 +364,7 @@ routes.documents=async (item,mode)=>{
   })
   pdfField(form)
   finish(form)
+  form.querySelector('button[type=submit]').lastChild.textContent='Replace PDF'
 }
 
 const numbers={duration:'Duration (minutes)',total_marks:'Total marks',mcq_count:'MCQs',short_count:'Short questions',long_count:'Long questions'}
@@ -284,6 +389,7 @@ async function sources(form,subject,selected=[]) {
     if (!subject.value) return
     let cursor
     const more=action(group,'More documents',async()=>append())
+    more.hidden=true
     async function append() {
       const page=await api('documents?subject_id='+encodeURIComponent(subject.value)+(cursor?'&cursor='+encodeURIComponent(cursor):''))
       if (request!==version) return
@@ -301,7 +407,7 @@ async function sources(form,subject,selected=[]) {
   await load()
 }
 
-async function configure(item,path) {
+async function configure(item,path,subjectId,docId) {
   const form=editor(item?'Edit examination':'Configure examination',async data=>{
     const payload=Object.fromEntries(data)
     for (const key of Object.keys(numbers)) payload[key]=Number(payload[key])
@@ -309,6 +415,8 @@ async function configure(item,path) {
     const saved=await api(item?path:'examinations',item?'PATCH':'POST',payload)
     go('examinations/'+saved.id,'Draft saved.')
   })
+  form.className='exam-form'
+  const subject=await subjectPicker(form,item?.subject_id || subjectId)
   input(form,'title','Title','text',item?.title).required=true
   input(form,'instructions','Instructions','textarea',item?.instructions)
   input(form,'difficulty','Difficulty',['easy','medium','hard'],item?.difficulty || 'medium')
@@ -316,8 +424,17 @@ async function configure(item,path) {
     const count=key.endsWith('_count')
     number(form,key,label,item?.[key] ?? (count?0:60),count?0:1,count?15:key==='duration'?300:1000)
   }
-  const subject=await subjectPicker(form,item?.subject_id)
-  await sources(form,subject,item?.source_ids)
+  const summary=text('p','',form)
+  summary.className='count-hint'
+  function updateCounts() {
+    const count=types.reduce((total,type)=>total+Number(form.elements[type+'_count'].value),0)
+    summary.textContent=count+' of 15 questions · '+form.elements.total_marks.value+' marks'
+    form.elements.mcq_count.setCustomValidity(count<1 || count>15?'Choose between 1 and 15 questions.':'')
+  }
+  form.oninput=updateCounts
+  updateCounts()
+  await sources(form,subject,item?.source_ids || (docId?[docId]:[]))
+  form.querySelector('button[type=submit]').lastChild.textContent=item?'Save changes':'Save draft'
   finish(form)
 }
 
@@ -336,11 +453,12 @@ async function questionEditor(exam,path,item) {
     await api(path+'/questions'+(item?'/'+item.id:''),item?'PATCH':'POST',payload)
     go(path,'Question saved. Paper is a draft.')
   })
-  const type=input(form,'type','Question type',types,item?.type || 'mcq')
+  const type=input(form,'type','Question type',types,item?.type || types.find(t=>exam[t+'_count']>0) || 'mcq')
   input(form,'topic','Topic','text',item?.topic).required=true
   input(form,'text','Question','textarea',item?.text).required=true
   number(form,'marks','Marks',item?.marks || 1,1)
   const marking=text('fieldset','',form)
+  marking.className='marking'
   const draw=()=>{
     marking.replaceChildren()
     if (type.value==='mcq') {
@@ -381,16 +499,19 @@ function preview(exam,rows) {
     list.type='A'
     for (const option of row.options) text('li',option,list)
   }
-  link(screen,'Back to examination','examinations/'+exam.id)
+  action(screen,'Print paper',()=>window.print())
 }
 
 routes.examinations=async (item,mode,questionId)=>{
   const path='examinations/'+item?.id
-  if (!item || mode==='edit') return configure(item,path)
+  if (!item || mode==='edit') return configure(item,path,mode,questionId)
   const version=revision
   const rows=await api(path+'/questions')
   if (version!==revision) return
-  if (mode==='preview') return preview(item,rows)
+  if (mode==='preview') {
+    screen.classList.add('paper-preview')
+    return preview(item,rows)
+  }
   if (mode==='question') {
     const question=rows.find(row=>row.id===questionId)
     if (questionId && !question) return text('h1','Question unavailable')
@@ -399,7 +520,22 @@ routes.examinations=async (item,mode,questionId)=>{
   text('h1',item.title)
   text('p',item.status+' · '+item.difficulty+' · '+item.duration+' minutes · '+item.total_marks+' marks')
   text('p',item.instructions)
-  text('p',item.mcq_count+' MCQs · '+item.short_count+' short · '+item.long_count+' long')
+  const progress=text('div','')
+  progress.className='progress-grid'
+  const totals=types.map(type=>[type==='mcq'?'MCQs':humanize(type)+' questions',rows.filter(r=>r.type===type).length,item[type+'_count']])
+  totals.push(['Marks',rows.reduce((total,r)=>total+r.marks,0),item.total_marks])
+  for (const [label,count,goal] of totals) {
+    const card=text('article','',progress)
+    text('p',label,card)
+    text('strong',count+' / '+goal,card)
+    if (goal>0) {
+      const bar=text('progress','',card)
+      bar.max=goal
+      bar.value=count
+      bar.setAttribute('aria-label',label)
+    }
+    if (count>goal) text('p','Over target',card).className='over-target'
+  }
   link(screen,'Author preview',path+'/preview')
   const archived=item.status==='archived'
   action(screen,archived?'Restore draft':'Archive',async()=>{
@@ -414,11 +550,13 @@ routes.examinations=async (item,mode,questionId)=>{
       const result=await api(path+'/validate','POST')
       return result.errors.join(' ') || 'All checks passed.'
     })
-    action(screen,'Mark ready',async()=>{
+    if (item.status!=='ready') action(screen,'Mark ready',async()=>{
       await api(path+'/ready','POST')
       go(path,'Paper ready.')
     })
   }
+  sectionTitle(screen,'Questions')
+  if (!rows.length) text('p','Add your first question to start building this paper.')
   for (const [index,row] of rows.entries()) {
     const card=text('article','')
     text('h3',row.position+'. '+row.text,card)
@@ -455,11 +593,16 @@ export const workspace={
     const [name,id,mode,questionId]=route.split('/')
     const version=revision
     try {
+      if (id==='subject' && name!=='subjects') return await listing(name,null,mode)
       if (!id || (name==='examinations' && ['draft','ready'].includes(id))) return await listing(name,id)
       status.textContent='Loading…'
       const item=id==='new'?null:await api(name+'/'+encodeURIComponent(id))
       if (version!==revision) return
       status.textContent=''
+      if (item || id==='new') {
+        const back=id==='new' && mode ? 'subjects/'+mode : item && mode ? name+'/'+id : name
+        link(screen,'Back to '+(id==='new' && mode?'subject':item && mode?'details':name),back).className='back-link'
+      }
       await routes[name](item,mode,questionId)
     } catch (error) {
       if (version===revision) showError(error)

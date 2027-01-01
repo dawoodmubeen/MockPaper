@@ -44,13 +44,12 @@ function link(parent, label, target) {
   if (parent===nav) {
     decorate(node,['student','admin'].includes(key)?'dashboard':key)
     if (key===location.hash.slice(1).split('/')[0]) node.setAttribute('aria-current','page')
-  } else if (label.startsWith('Add ')) {
-    decorate(node,'add')
+  } else if (label.startsWith('Add ') || label==='Create exam' || label==='Upload PDF') {
+    decorate(node,label==='Upload PDF'?'documents':'add')
     node.className='primary'
   } else if (label.startsWith('Edit ') || target==='edit') decorate(node,'edit')
   else if (label.includes('preview')) decorate(node,'preview')
   else if (label.startsWith('Back ')) decorate(node,'back')
-  return node
   return node
 }
 
@@ -145,17 +144,15 @@ async function list(cursor) {
 }
 
 function studentDashboard() {
-  text('h1','Student dashboard')
-  text('p','Welcome, '+user.profile.display_name)
-  const card = text('article','')
-  card.className='profile-card'
-  text('h2','Your profile',card)
-  text('p',user.email,card)
-  for (const key of ['institution','study_level']) {
-    if (user.profile[key]) text('p',user.profile[key],card)
-  }
-  link(card, user.profile.institution && user.profile.study_level ? 'Edit profile' : 'Complete your profile','edit')
-  dashboard()
+  const header=text('div','')
+  header.className='workspace-header'
+  const greeting=text('div','',header)
+  text('h1','Welcome, '+user.profile.display_name.split(/\s+/)[0],greeting)
+  text('p','Student dashboard',greeting)
+  const actions=text('div','',header)
+  actions.className='toolbar'
+  link(actions,'Add subject','subjects/new')
+  dashboard(actions)
 }
 
 function adminDashboard() {
@@ -170,6 +167,7 @@ function adminDashboard() {
 function render() {
   revision++
   screen.replaceChildren()
+  screen.classList.remove('paper-preview')
   nav.replaceChildren()
   status.textContent=''
   const route = location.hash.slice(1) || 'dashboard'
