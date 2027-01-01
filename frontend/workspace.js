@@ -2,7 +2,11 @@ import {api, text, link, screen, status, showError, revision, render} from './ap
 
 const labels = {subjects:'Subjects',documents:'Documents',examinations:'Examinations'}
 const routes = {}
-const filters = {subjects:{status:['active','archived','all'],start:'date',end:'date'}}
+const kinds=['syllabus','past_paper','study_material']
+const filters = {
+  subjects:{status:['active','archived','all'],start:'date',end:'date'},
+  documents:{subject_id:'subject',document_type:['',...kinds]}
+}
 const display = item => item.name || item.title
 
 export function input(parent, name, title, type='text', value='') {
@@ -190,6 +194,49 @@ export function remove(path,back) {
     await api(path,'DELETE')
     go(back,'Deleted.')
   })
+}
+
+function pdfField(form) {
+  const file=input(form,'file','Text-based PDF','file')
+  file.accept='application/pdf'
+  file.required=true
+}
+
+routes.documents=async (item,mode)=>{
+  const path='documents/'+item?.id
+  if (!item || mode==='edit') {
+    const form=editor(item?'Edit document':'Upload document',async data=>{
+      if (!item) status.textContent='Uploading and extracting text…'
+      const saved=await api(item?path:'documents',item?'PATCH':'POST',item?Object.fromEntries(data):data)
+      go('documents/'+saved.id,'Document saved.')
+    })
+    input(form,'title','Title','text',item?.title).required=true
+    input(form,'document_type','Document type',kinds,item?.document_type || kinds[0])
+    if (!item) {
+      pdfField(form)
+      await subjectPicker(form)
+    }
+    return finish(form)
+  }
+  text('h1',item.title)
+  text('p',item.filename+' · '+item.page_count+' pages · '+item.file_size+' bytes')
+  text('p',item.document_type+' · '+item.extraction_status)
+  link(screen,'View subject','subjects/'+item.subject_id)
+  const preview=text('a','Preview PDF')
+  preview.href='/api/'+path+'/file'
+  preview.target='_blank'
+  preview.rel='noopener'
+  const download=text('a','Download')
+  download.href=preview.href+'?download=true'
+  link(screen,'Edit document',path+'/edit')
+  remove(path,'documents')
+  const form=editor('Replace PDF',async data=>{
+    status.textContent='Validating replacement…'
+    await api(path+'/file','PUT',data)
+    go(path,'PDF replaced.')
+  })
+  pdfField(form)
+  finish(form)
 }
 
 export const workspace={

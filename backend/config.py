@@ -6,6 +6,11 @@ from dotenv import load_dotenv
 
 load_dotenv()
 DB = os.getenv("APPWRITE_DATABASE", "mockpaper")
+BUCKET = os.getenv("APPWRITE_PDF_BUCKET", "mockpaper-pdfs")
+PDF_LIMIT = int(os.getenv("PDF_LIMIT_BYTES", "5000000"))
+PAGE_LIMIT = int(os.getenv("PDF_PAGE_LIMIT", "30"))
+if not 1 <= PDF_LIMIT <= 5000000 or not 1 <= PAGE_LIMIT <= 40:
+    raise ValueError("Check PDF limits")
 ORIGIN = os.getenv("ORIGIN", "")
 SECURE = os.getenv("COOKIE_SECURE", "true") != "false"
 

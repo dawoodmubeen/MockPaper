@@ -1,4 +1,5 @@
-from datetime import date, timedelta
+from datetime import date
+from contextlib import contextmanager
 from threading import RLock
 from typing import Literal
 
@@ -10,7 +11,7 @@ from fastapi import APIRouter, Depends, Query as Param
 from pydantic import Field
 
 from backend.config import DB, client, table
-from backend.main import current
+from backend.session import current
 from backend.models import Input
 
 router = APIRouter(prefix="/api")
@@ -41,6 +42,16 @@ class Workspace:
     def __init__(self, owner, db):
         self.owner, self.db = owner, db
 
+    @contextmanager
+    def transaction(self):
+        tx = self.db.create_transaction(ttl=300).id
+        try:
+            yield tx
+        except Exception:
+            self.db.update_transaction(tx, rollback=True)
+            raise
+        self.db.update_transaction(tx, commit=True)
+
     def get(self, name, uid):
         try:
             row = self.db.get_row(DB, table(name), uid)
@@ -55,8 +66,8 @@ class Workspace:
     def rows(self, name, queries=(), total=False):
         return self.db.list_rows(DB, table(name), queries=[Query.equal("owner_id", self.owner), *queries], total=total)
 
-    def create(self, name, data, uid=None):
-        return self.db.create_row(DB, table(name), uid or ID.unique(), {**data, "owner_id":self.owner}, permissions=[])
+    def create(self, name, data, uid=None, tx=None):
+        return self.db.create_row(DB, table(name), uid or ID.unique(), {**data, "owner_id":self.owner}, permissions=[], transaction_id=tx)
 
     def update(self, name, uid, data):
         self.get(name, uid)

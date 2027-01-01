@@ -2,7 +2,11 @@
 TABLES = {
     "users": dict(display_name=128, institution=160, study_level=80, bio=500, demo=bool),
     "subjects": {"owner_id":36, "name":160, "description":1000, "status":32, "code?":32},
-    "documents": dict(owner_id=36, subject_id=36, title=160, document_type=32, storage_file_id=36, extraction_status=32),
+    "documents": {"owner_id":36, "subject_id":36, "title":160, "document_type":32, "storage_file_id":36,
+                  "extraction_status":32, "filename?":255, "content_type?":48, "file_size?":int,
+                  "page_count?":int, "extraction_error?":500},
+    "document_pages": dict(owner_id=36, document_id=36, page_number=int, text="text"),
+    "file_cleanup": dict(owner_id=36, file_id=36),
     "examinations": dict(owner_id=36, subject_id=36, title=160, difficulty=32, duration=int, total_marks=int, status=32),
     "questions": dict(examination_id=36, type=32, topic=160, text=8000, marks=int),
     "options": dict(question_id=36, text=2000, correct=bool),
@@ -14,7 +18,9 @@ TABLES = {
 
 INDEXES = {
     "subjects": [("owner_id",), ("owner_id","status"), ("name",), ("description",)],
-    "documents": [("owner_id",), ("subject_id",)],
+    "documents": [("owner_id",), ("subject_id",), ("owner_id","subject_id","document_type"), ("title",), ("storage_file_id",)],
+    "document_pages": [("document_id","page_number")],
+    "file_cleanup": [("file_id",)],
     "examinations": [("owner_id",), ("subject_id",)],
     "questions": [("examination_id",)],
     "options": [("question_id",)],
