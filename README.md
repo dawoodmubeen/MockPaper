@@ -55,20 +55,41 @@ See [permissions](docs/permissions.md), [verification](docs/sprint-1-verificatio
 
 Appwrite Python SDK 29.1.0 targets Cloud 2.7.x. TablesDB uses tables, columns, rows and indexes. The Free plan allows one database with 500K reads and 250K writes per month. Check [pricing](https://appwrite.io/pricing), [free plan](https://appwrite.io/docs/advanced/billing/free) and [key scopes](https://appwrite.io/docs/advanced/platform/api-keys) before deployment. Profiles are created once and the admin directory uses cursor pagination without a total count.
 
-## Sprint 2 — Core Features & Vercel Deployment
+## Sprint 2 — Core Features, UI Redesign & Vercel Deployment
 
 Sprint 2 completes all three core features end-to-end (Screen → FastAPI → Appwrite Cloud):
 
-1. **Subjects** (`/api/subjects`): CRUD, archive/restore, dependency-aware deletion, search & date/status filters.
-2. **Documents & PDF Extraction** (`/api/documents`): Private Appwrite Storage PDF upload, PyMuPDF text extraction (`document_pages`), protected PDF preview/download, metadata editing, safe PDF replacement, and deletion restrictions.
-3. **Examinations & Manual Question Editor** (`/api/examinations`): Paper configuration, manual MCQ/short/long question authoring with protected `question_marking`, question reordering, readiness validation, and author preview.
+1. **Subjects** (`/api/subjects`): Full CRUD, archive/restore, dependency-aware deletion, search & date/status filters.
+2. **Documents & PDF Extraction** (`/api/documents`): Private Appwrite Storage PDF upload (`mockpaper_pdfs`), PyMuPDF text extraction (`document_pages`), protected PDF preview/download (`/api/documents/{id}/file`), metadata editing, safe PDF replacement, and deletion restrictions.
+3. **Examinations & Manual Question Editor** (`/api/examinations`): Paper configuration, manual MCQ/short/long question authoring with protected `question_marking`, question reordering (`/question-order`), readiness validation (`/validate`, `/ready`), and deletion protection.
+4. **UI/UX & Appwrite Web SDK**: Redesigned responsive interface using Space Grotesk, centralized CSS design tokens (`frontend/style.css`), sticky header with mobile drawer, footer, Google OAuth landing page, and `frontend/appwrite.js` startup `client.ping()`.
+
+### Seeding Demo Data
+
+To populate 10 demo users, 10 subjects, 10 PDF documents, 10 examinations, and 30 questions with options and marking data in a test project:
+
+```powershell
+$env:DEMO_ENABLED = "true"
+.\.venv\Scripts\python.exe -m scripts.seed_demo
+Remove-Item Env:DEMO_ENABLED
+```
 
 ### Vercel Deployment
 
-A `vercel.json` configuration is included at the repository root pointing to `backend/main.py`. Set `APPWRITE_ENDPOINT`, `APPWRITE_PROJECT`, `APPWRITE_KEY`, `APPWRITE_DATABASE`, `APPWRITE_BUCKET`, `ORIGIN`, and `COOKIE_SECURE=true` in Vercel Environment Variables.
+A `vercel.json` configuration is included at the repository root pointing to `backend/main.py`. Configure the following Environment Variables in Vercel:
+
+- `APPWRITE_ENDPOINT=https://sgp.cloud.appwrite.io/v1`
+- `APPWRITE_PROJECT=6b37c396003b4f74eb98`
+- `APPWRITE_KEY=<runtime key with sessions.write, users.read, rows.read, rows.write, files.read, files.write>`
+- `APPWRITE_DATABASE=mockpaper`
+- `APPWRITE_BUCKET=mockpaper_pdfs`
+- `ORIGIN=https://<your-vercel-domain>.vercel.app`
+- `COOKIE_SECURE=true`
+
+Also add your Vercel domain under **Appwrite Console → Overview → Platforms → Web** for OAuth redirects.
 
 ### Team Ownership
 
-- **Subjects** — [Member 1]
+- **Subjects & Dashboard** — [Member 1]
 - **Documents & PDF Extraction** — [Member 2]
-- **Examinations & Question Editor** — [Member 3]
+- **Examinations, Question Editor & UI Redesign** — [Member 3]
