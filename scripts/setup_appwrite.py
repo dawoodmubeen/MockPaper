@@ -20,14 +20,14 @@ def ensure(read, create):
 def ready(read, create, expected, column=None):
     item = ensure(read, create)
     deadline = monotonic() + 90
-    while item.status in ("processing", "pending"):
+    while getattr(item.status, "value", item.status) in ("processing", "pending"):
         if monotonic() > deadline:
             raise RuntimeError("Schema timeout")
         sleep(2)
         item = read()
     if column and type(item).__name__.lower() != "column" + column:
         raise RuntimeError("Wrong column type: " + item.key)
-    if item.status != "available" or any(getattr(item, k, None) != v for k, v in expected.items()):
+    if getattr(item.status, "value", item.status) != "available" or any(getattr(item, k, None) != v for k, v in expected.items()):
         raise RuntimeError("Incompatible definition: " + item.key)
 
 
@@ -36,7 +36,13 @@ def setup(db):
     if len(set(ids)) != len(ids) or not all(ids):
         raise RuntimeError("Invalid table IDs")
     database = ensure(lambda: db.get(DB), lambda: db.create(DB, "MockPaper"))
-    if not database.enabled:
+    deadline = monotonic() + 90
+    while database.status and database.status.value == "provisioning":
+        if monotonic() > deadline:
+            raise RuntimeError("Database provisioning timed out")
+        sleep(2)
+        database = db.get(DB)
+    if not database.enabled or (database.status and database.status.value != "ready"):
         raise RuntimeError("Database disabled")
     for name, fields in TABLES.items():
         ref = (DB, table(name))

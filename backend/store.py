@@ -10,7 +10,7 @@ def profile(user, demo=False):
     db = TablesDB(client())
     ref = (DB, table("users"), user.id)
     try:
-        return db.get_row(*ref)
+        return checked(db.get_row(*ref), user.id)
     except AppwriteException as exc:
         if exc.code != 404:
             raise
@@ -20,4 +20,10 @@ def profile(user, demo=False):
     except AppwriteException as exc:
         if exc.code != 409:
             raise
-        return db.get_row(*ref)
+        return checked(db.get_row(*ref), user.id)
+
+
+def checked(row, uid):
+    if row.permissions != [Permission.read(Role.user(uid))]:
+        raise RuntimeError("Unexpected profile permissions")
+    return row

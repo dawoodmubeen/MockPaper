@@ -40,6 +40,12 @@ class Identity(BaseModel):
     profile: Profile
 
 
+class Member(BaseModel):
+    id: str
+    email: str
+    role: str
+
+
 class Page(BaseModel):
-    users: list[Identity]
+    users: list[Member]
     next_cursor: str | None
