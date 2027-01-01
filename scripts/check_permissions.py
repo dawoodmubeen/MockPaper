@@ -1,4 +1,4 @@
-from getpass import getpass
+from appwrite.services.users import Users
 
 from appwrite.exception import AppwriteException
 from appwrite.services.account import Account
@@ -8,8 +8,7 @@ from backend.config import DB, client, table
 
 
 def verify():
-    auth = Account(client())
-    session = auth.create_email_password_session("student1@mockpaper.example.com", getpass("Demo password: "))
+    session = Users(client()).create_session("mockpaper-demo-1")
     scoped = client(session.secret)
     account = Account(scoped)
     db = TablesDB(scoped)

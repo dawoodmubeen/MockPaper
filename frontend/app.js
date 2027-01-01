@@ -2,7 +2,7 @@ const screen = document.querySelector('section')
 const status = document.querySelector('[role=status]')
 const nav = document.querySelector('nav')
 const fields = {display_name:'Display name', institution:'Institution', study_level:'Study level', bio:'Bio'}
-let user, destination, revision = 0
+let user, revision = 0
 
 async function api(path, method='GET', data) {
   const response = await fetch('/api/'+path, {
@@ -11,7 +11,7 @@ async function api(path, method='GET', data) {
   })
   const result = await response.json()
   if (!response.ok) {
-    if (result.code==='auth' && user && path!=='auth/login') {
+    if (result.code==='auth' && user) {
       user=null
       render()
     }
@@ -42,14 +42,8 @@ function form(title, labels, submit) {
   for (const [key, label] of Object.entries(labels)) {
     const input = document.createElement(key==='bio' ? 'textarea' : 'input')
     input.name = key
-    input.required = !['bio','institution','study_level'].includes(key)
-    input.maxLength = {institution:160, study_level:80, bio:500, email:254, password:256, confirmation:256}[key] || 128
-    if (key==='email') input.type = 'email'
-    if (['password','confirmation'].includes(key)) {
-      input.type = 'password'
-      input.minLength = 8
-      input.autocomplete = title==='Sign in' ? 'current-password' : 'new-password'
-    }
+    input.required = key==='display_name'
+    input.maxLength = {institution:160, study_level:80, bio:500}[key] || 128
     input.value = user?.profile[key] || ''
     text('label', label, element).append(input)
   }
@@ -63,7 +57,6 @@ function form(title, labels, submit) {
     try {
       await submit(Object.fromEntries(new FormData(element)), version)
     } catch (error) {
-      if (error.code==='profile_pending') location.hash='login'
       showError(error)
     } finally {
       button.disabled = false
@@ -71,22 +64,20 @@ function form(title, labels, submit) {
   }
 }
 
-function auth(register) {
-  const labels = {email:'Email', password:'Password (8–256 characters)'}
-  form(register ? 'Register' : 'Sign in', register ? {name:'Full name', ...labels, confirmation:'Confirm password'} : labels,
-    async (data, version) => {
-      const result = await api('auth/'+(register?'register':'login'), 'POST', data)
-      if (version!==revision) return restore()
-      if (register) {
-        location.hash='login'
-        status.textContent=result.message
-      } else {
-        user=result
-        location.hash=destination || 'dashboard'
-        destination=null
-      }
-    })
-  link(screen, register?'Sign in':'Create an account', register?'login':'register')
+function auth() {
+  text('h1','Sign in to MockPaper')
+  const button = text('button','Continue with Google')
+  button.onclick = async () => {
+    button.disabled = true
+    status.textContent = 'Connecting to Google…'
+    try {
+      const {url} = await api('auth/google','POST')
+      location.assign(url)
+    } catch (error) {
+      showError(error)
+      button.disabled = false
+    }
+  }
 }
 
 async function list(cursor) {
@@ -113,14 +104,14 @@ function render() {
   screen.replaceChildren()
   nav.replaceChildren()
   const route = location.hash.slice(1) || 'dashboard'
-  if (!['dashboard','profile','edit','users','login','register'].includes(route)) return text('h1','Page not found')
+  if (!['dashboard','profile','edit','users','login','login-failed'].includes(route)) return text('h1','Page not found')
   if (!user) {
-    if (!['login','register'].includes(route)) {
-      destination=route
+    if (!['login','login-failed'].includes(route)) {
       location.hash='login'
       return
     }
-    return auth(route==='register')
+    if (route==='login-failed') status.textContent='Google sign-in failed or expired. Please try again.'
+    return auth()
   }
   const admin = user.role==='admin'
   link(nav,'Dashboard','dashboard')
@@ -132,7 +123,6 @@ function render() {
     try {
       await api('auth/logout','POST')
       user=null
-      destination=null
       location.hash='login'
       render()
       status.textContent='Signed out.'

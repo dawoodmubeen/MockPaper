@@ -7,10 +7,6 @@ from fastapi.testclient import TestClient
 from backend import main, store
 from scripts import seed_demo, setup_appwrite
 
-DATA = dict(name="Ada", email="ada@example.com", password="password123", confirmation="password123")
-LOGIN = {k: DATA[k] for k in ("email", "password")}
-
-
 class Cloud:
     def __init__(self):
         self.accounts = {}
@@ -23,7 +19,7 @@ class Cloud:
             raise AppwriteException("missing", 404)
         return self.accounts[uid]
 
-    def create(self, uid, email, password, name):
+    def create(self, uid, email, password=None, name=None):
         if any(u.email == email for u in self.accounts.values()):
             raise AppwriteException("duplicate", 409)
         self.accounts[uid] = Object(id=uid, email=email, name=name, labels=[], password=password)
@@ -53,12 +49,20 @@ class Session:
         self.token = token
         self.create = cloud.create
 
-    def create_email_password_session(self, email, password):
-        for user in self.cloud.accounts.values():
-            if email == user.email and password == user.password:
-                self.cloud.sessions.add(user.id)
-                return Object(secret=user.id, expire="2099-01-01T00:00:00Z")
-        raise AppwriteException("secret", 401)
+    def create_o_auth2_token(self, provider, success, failure, state):
+        assert provider.value == "google"
+        assert success == failure == main.ORIGIN + "/api/auth/callback"
+        self.cloud.state = state
+        return "https://accounts.google.com"
+
+    def create_session(self, token, secret):
+        assert secret == "test-secret"
+        self.cloud.sessions.add(token)
+        return Object(secret=token, provider="google", expire="2099-01-01T00:00:00Z")
+
+    def get_session(self, session):
+        self.get()
+        return Object(provider=getattr(self.cloud, "provider", "google"))
 
     def get(self):
         if self.token not in self.cloud.sessions:
@@ -66,7 +70,7 @@ class Session:
         return self.cloud.get(self.token)
 
     def delete_session(self, session):
-        if self.cloud.fail:
+        if self.cloud.fail and self.cloud.rows:
             raise AppwriteException("secret", 500)
         self.get()
         self.cloud.sessions.remove(self.token)
@@ -87,15 +91,20 @@ def env(monkeypatch):
         yield browser, cloud
 
 
+def sign_in(browser, cloud, uid="ada"):
+    if uid not in cloud.accounts:
+        cloud.create(uid, uid+"@example.com", None, "Ada")
+    assert browser.post("/api/auth/google").status_code == 200
+    return browser.get("/api/auth/callback", params=dict(state=cloud.state, tokenId=uid, secret="test-secret"), follow_redirects=False)
+
+
 def test_session(env):
     browser, cloud = env
     assert browser.get("/api/profile").status_code == 401
-    assert browser.post("/api/auth/register", json=DATA).status_code == 201
-    assert browser.post("/api/auth/register", json=DATA).status_code == 409
-    assert browser.post("/api/auth/login", json=dict(LOGIN, password="incorrect")).status_code == 401
-    result = browser.post("/api/auth/login", json=LOGIN)
-    assert result.status_code == 200
+    result = sign_in(browser, cloud)
+    assert result.headers["location"] == "/#dashboard"
     assert "HttpOnly" in result.headers["set-cookie"]
+    result = browser.get("/api/auth/me")
     assert browser.get("/api/auth/me").json() == result.json()
     assert browser.get("/api/admin/users").status_code == 403
     cloud.get(result.json()["id"]).labels.append("admin")
@@ -111,27 +120,43 @@ def test_session(env):
     assert browser.post("/api/auth/logout").status_code == 200
 
 
-@pytest.mark.parametrize("invalid", [{"role":"admin"}, {"name":" "}, {"email":"x"}, {"confirmation":"abc"}, {"password":"short","confirmation":"short"}])
-def test_validation(env, invalid):
-    assert env[0].post("/api/auth/register", json=dict(DATA, **invalid)).status_code == 422
+@pytest.mark.parametrize("state", ["", "forged", "replay"])
+def test_state(env, state):
+    browser, cloud = env
+    assert browser.post("/api/auth/login").status_code == 404
+    assert browser.post("/api/auth/register").status_code == 404
+    browser.post("/api/auth/google")
+    if state == "replay":
+        state = cloud.state
+        browser.cookies.clear()
+    response = browser.get("/api/auth/callback", params=dict(state=state, tokenId="ada", secret="test-secret"), follow_redirects=False)
+    assert response.headers["location"] == "/#login-failed"
+    assert not cloud.sessions
+
+
+def test_non_google_session_denied(env):
+    browser, cloud = env
+    sign_in(browser, cloud)
+    cloud.provider = "email"
+    assert browser.get("/api/auth/me").status_code == 401
+    assert browser.get("/api/profile").status_code == 401
 
 
 def test_recovery_and_isolation(env):
     browser, cloud = env
     cloud.fail = True
-    response = browser.post("/api/auth/register", json=DATA)
-    assert response.json()["code"] == "profile_pending" and "secret" not in response.text
+    assert sign_in(browser, cloud).headers["location"] == "/#login-failed"
+    assert not cloud.sessions
     cloud.fail = False
-    user = browser.post("/api/auth/login", json=LOGIN).json()
+    sign_in(browser, cloud)
+    user = browser.get("/api/auth/me").json()
     assert browser.get("/api/auth/me").status_code == 200 and len(cloud.rows) == 1
     assert cloud.rows[user["id"]].permissions == [f'read("user:{user["id"]}")']
     profile = dict(user["profile"], bio=" Hello ")
     for field in ("role", "email", "id", "demo"):
         assert browser.patch("/api/profile", json={**profile, field:"admin"}).status_code == 422
     assert browser.patch("/api/profile", json=profile).json()["bio"] == "Hello"
-    second = dict(DATA, email="another@example.com")
-    browser.post("/api/auth/register", json=second)
-    browser.post("/api/auth/login", json=dict(LOGIN,email=second["email"]))
+    sign_in(browser, cloud, "second")
     assert browser.get("/api/profile").json()["bio"] == ""
     assert cloud.rows[user["id"]].data["bio"] == "Hello"
 
@@ -139,16 +164,16 @@ def test_recovery_and_isolation(env):
 def test_guard(env):
     browser = env[0]
     for header in ("Origin","X-MockPaper"):
-        assert browser.post("/api/auth/login", headers={header:"bad"}, json=LOGIN).status_code == 403
+        assert browser.post("/api/auth/google", headers={header:"bad"}).status_code == 403
     for _ in range(10):
-        assert browser.post("/api/auth/login", json=LOGIN).status_code == 401
-    assert browser.post("/api/auth/login", json=LOGIN).status_code == 429
+        assert browser.post("/api/auth/google").status_code == 200
+    assert browser.post("/api/auth/google").status_code == 429
 
 
 def test_seed(env):
     cloud = env[1]
     for _ in range(2):
-        seed_demo.seed(cloud, "test-password")
+        seed_demo.seed(cloud)
     assert len(cloud.accounts) == len(cloud.rows) == 10
 
 

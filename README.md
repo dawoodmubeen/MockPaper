@@ -29,7 +29,7 @@ Copy-Item .env.example .env
 notepad .env
 ```
 
-1. In Appwrite Cloud, create or select a dedicated Free project. Enable email/password in Auth settings. Copy the regional API endpoint including /v1 and project ID from Settings. Use one shared TablesDB database. Set APPWRITE_DATABASE to its ID or keep mockpaper to create it. For an existing shared database, set TABLE_USERS and equivalent TABLE_* overrides to distinct namespaced IDs before setup.
+1. In Appwrite Cloud, create or select a dedicated Free project. In Auth → Social providers → Google, enable Browser sign-in. Create a Google Cloud OAuth web client and register the exact redirect URI shown in Appwrite. Enter the client ID and secret in Appwrite only. Add a Web platform for 127.0.0.1 in the project overview. Disable other sign-in methods in Auth settings. Copy the regional API endpoint including /v1 and project ID from Settings. Use one shared TablesDB database. Set APPWRITE_DATABASE to its ID or keep mockpaper to create it. For an existing shared database, set TABLE_USERS and equivalent TABLE_* overrides to distinct namespaced IDs before setup.
 2. Set APPWRITE_ENDPOINT, APPWRITE_PROJECT and APPWRITE_KEY in .env. For local HTTP only set COOKIE_SECURE=false. Keep ORIGIN=http://127.0.0.1:8000 and open that exact address. For deployment use HTTPS, COOKIE_SECURE=true and the exact public origin. Keep all keys in server-only configuration.
 3. Create a temporary provisioning key with databases, tables, columns and indexes read and write scopes. Run the command below twice. Resolve reported conflicts in the Console before continuing. The script creates missing resources and waits for readiness. It preserves existing data.
 
@@ -40,10 +40,10 @@ notepad .env
 4. Replace APPWRITE_KEY with a runtime key scoped to sessions.write, users.read, rows.read and rows.write. Revoke the provisioning key when finished. Run the server and open http://127.0.0.1:8000.
 
 ```powershell
-.\.venv\Scripts\python.exe -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
+.\.venv\Scripts\python.exe -m uvicorn backend.main:app --host 127.0.0.1 --port 8000 --no-access-log
 ```
 
-5. Register and sign in. For the first admin, verify the intended account and its ID in Auth → Users. In another PowerShell window use a temporary users.read and users.write key through process configuration. The command preserves existing labels and can be repeated. Refresh the browser to load the new role.
+5. Select Continue with Google. The first successful sign-in provisions the student profile. For the first admin, verify the intended account and its ID in Auth → Users. In another PowerShell window use a temporary users.read and users.write key through process configuration. The command preserves existing labels and can be repeated. Refresh the browser to load the new role.
 
 ```powershell
 $env:APPWRITE_KEY = [System.Net.NetworkCredential]::new('', (Read-Host 'Temporary key' -AsSecureString)).Password
