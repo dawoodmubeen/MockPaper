@@ -1,4 +1,5 @@
 import {workspace, dashboard} from './workspace.js'
+import {client} from './appwrite.js'
 
 const screen = document.querySelector('.page-section')
 const status = document.querySelector('[role=status]')
