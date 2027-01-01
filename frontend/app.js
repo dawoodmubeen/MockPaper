@@ -1,10 +1,18 @@
 import {workspace, dashboard} from './workspace.js'
 
-const screen = document.querySelector('section')
+const screen = document.querySelector('.page-section')
 const status = document.querySelector('[role=status]')
-const nav = document.querySelector('nav')
+const nav = document.querySelector('.site-nav')
+const menuToggle = document.querySelector('.menu-toggle')
 const fields = {display_name:'Display name', institution:'Institution', study_level:'Study level', bio:'Bio'}
 let user, revision = 0
+
+if (menuToggle) {
+  menuToggle.onclick = () => {
+    const open = nav.classList.toggle('open')
+    menuToggle.setAttribute('aria-expanded', String(open))
+  }
+}
 
 async function api(path, method='GET', data) {
   const multipart = data instanceof FormData
@@ -69,25 +77,31 @@ function form(title, labels, submit) {
 }
 
 function auth() {
-  const hero = text('article', '')
+  const shell = text('div', '')
+  shell.className = 'auth-shell'
+
+  const hero = text('article', '', shell)
   hero.className = 'hero'
-  text('h1', 'MockPaper — AI Examination Generator & Evaluator', hero)
-  text('p', 'Prepare smarter for your exams. Organize subjects, upload syllabus and past-paper PDFs with automatic text extraction, and build structured practice papers with MCQs, short questions, and long questions.', hero)
+  const badge = text('span', 'Exam Preparation Platform', hero)
+  badge.className = 'badge hero-badge'
+  text('h1', 'Organize your syllabus, extract PDFs, and build practice papers.', hero)
+  text('p', 'MockPaper helps students structure their subjects, extract searchable text from syllabus and past-paper PDFs, and author complete practice examinations with MCQs, short questions, and long questions.', hero)
 
   const button = document.createElement('button')
   button.className = 'google-btn'
-  button.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.4h6.5c-.3 1.5-1.1 2.8-2.4 3.6v3h3.9c2.3-2.1 3.5-5.2 3.5-8.7z"/><path fill="#34A853" d="M12 24c3.2 0 6-1.1 8-2.9l-3.9-3c-1.1.7-2.5 1.2-4.1 1.2-3.1 0-5.8-2.1-6.7-5H1.3v3.1C3.3 21.3 7.3 24 12 24z"/><path fill="#FBBC05" d="M5.3 14.3c-.2-.7-.4-1.5-.4-2.3s.2-1.6.4-2.3V6.6H1.3C.5 8.2 0 10 0 12s.5 3.8 1.3 5.4l4-3.1z"/><path fill="#EA4335" d="M12 4.8c1.8 0 3.3.6 4.6 1.8l3.4-3.4C18 1.2 15.2 0 12 0 7.3 0 3.3 2.7 1.3 6.6l4 3.1c.9-2.9 3.6-4.9 6.7-4.9z"/></svg><span>Continue with Google</span>`
+  button.innerHTML = `<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.4h6.5c-.3 1.5-1.1 2.8-2.4 3.6v3h3.9c2.3-2.1 3.5-5.2 3.5-8.7z"/><path fill="#34A853" d="M12 24c3.2 0 6-1.1 8-2.9l-3.9-3c-1.1.7-2.5 1.2-4.1 1.2-3.1 0-5.8-2.1-6.7-5H1.3v3.1C3.3 21.3 7.3 24 12 24z"/><path fill="#FBBC05" d="M5.3 14.3c-.2-.7-.4-1.5-.4-2.3s.2-1.6.4-2.3V6.6H1.3C.5 8.2 0 10 0 12s.5 3.8 1.3 5.4l4-3.1z"/><path fill="#EA4335" d="M12 4.8c1.8 0 3.3.6 4.6 1.8l3.4-3.4C18 1.2 15.2 0 12 0 7.3 0 3.3 2.7 1.3 6.6l4 3.1c.9-2.9 3.6-4.9 6.7-4.9z"/></svg><span>Continue with Google</span>`
   hero.append(button)
 
-  const grid = text('div', '')
-  grid.className = 'modules'
+  const grid = text('div', '', shell)
+  grid.className = 'feature-grid'
   for (const [title, desc] of [
-    ['Subject Organization', 'Group your courses, syllabi, and study materials in one private workspace.'],
-    ['PDF Text Extraction', 'Upload text-based PDFs and extract page-indexed content automatically.'],
-    ['Exam Authoring', 'Configure difficulty, duration, and marks with MCQs, short, and long questions.'],
+    ['Subject Workspace', 'Organize courses, course codes, and active or archived study tracks in one private dashboard.'],
+    ['PDF Text Extraction', 'Upload text-based syllabus and past-paper PDFs with automatic page-by-page extraction.'],
+    ['Paper Authoring', 'Configure difficulty, duration, and marks with MCQs, short answers, and long questions.'],
   ]) {
     const card = text('article', '', grid)
-    text('h2', title, card)
+    card.className = 'feature-card'
+    text('h3', title, card)
     text('p', desc, card)
   }
 
@@ -124,15 +138,34 @@ async function list(cursor) {
 }
 
 function studentDashboard() {
-  text('h1','Student dashboard')
-  text('p','Welcome, '+user.profile.display_name)
-  const card = text('article','')
-  text('h2','Your profile',card)
-  text('p',user.email,card)
-  for (const key of ['institution','study_level']) {
-    if (user.profile[key]) text('p',user.profile[key],card)
+  const head = text('div', '')
+  head.className = 'page-head'
+  const left = text('div', '', head)
+  text('h1', 'Student Dashboard', left)
+  text('p', 'Welcome back, ' + user.profile.display_name, left)
+
+  const actions = text('div', '', head)
+  actions.className = 'row'
+  for (const [label, target, cls] of [
+    ['+ New Subject', 'subjects/new', 'btn'],
+    ['+ Upload PDF', 'documents/new', 'btn btn-secondary'],
+    ['+ New Exam', 'examinations/new', 'btn btn-outline'],
+  ]) {
+    const a = text('a', label, actions)
+    a.href = '#' + target
+    a.className = cls
   }
-  link(card, user.profile.institution && user.profile.study_level ? 'Edit profile' : 'Complete your profile','edit')
+
+  const card = text('article', '')
+  card.className = 'card'
+  text('h2', 'Your Profile', card)
+  text('p', user.email, card)
+  const meta = [user.profile.institution, user.profile.study_level].filter(Boolean).join(' · ')
+  if (meta) text('p', meta, card)
+  const editLink = text('a', user.profile.institution && user.profile.study_level ? 'Edit profile' : 'Complete your profile', card)
+  editLink.href = '#edit'
+  editLink.className = 'btn btn-outline'
+
   dashboard()
 }
 
@@ -150,6 +183,10 @@ function render() {
   screen.replaceChildren()
   nav.replaceChildren()
   status.textContent=''
+  if (nav.classList.contains('open')) {
+    nav.classList.remove('open')
+    if (menuToggle) menuToggle.setAttribute('aria-expanded', 'false')
+  }
   const route = location.hash.slice(1) || 'dashboard'
   if (!['dashboard','student','admin','profile','edit','users','login','login-failed'].includes(route) && !workspace.matches(route)) return text('h1','Page not found')
   if (!user) {
@@ -172,6 +209,7 @@ function render() {
   if (admin) link(nav,'Users','users')
   else for (const name of workspace.names) link(nav, name[0].toUpperCase()+name.slice(1),name)
   const logout = text('button','Sign out',nav)
+  logout.className = 'outline'
   logout.onclick = async () => {
     logout.disabled=true
     try {

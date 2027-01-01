@@ -68,12 +68,19 @@ export function go(route, message='') {
 }
 
 function items(parent,name,rows) {
-  if (!rows.length) return text('p','No '+name+' found.',parent)
+  if (!rows.length) {
+    const empty=text('div','No '+name+' found.',parent)
+    empty.className='empty-state'
+    return empty
+  }
   const list=text('ul','',parent)
   for (const item of rows) {
     const row=text('li','',list)
     link(row,display(item),name+'/'+item.id)
-    if (item.status) text('span',' · '+item.status,row)
+    if (item.status) {
+      const b=text('span',item.status,row)
+      b.className='badge'
+    }
   }
 }
 
@@ -85,10 +92,14 @@ export async function dashboard() {
     if (version!==revision) return
     status.textContent=''
     const grid=text('div','')
-    grid.className='modules'
+    grid.className='stat-grid'
     for (const [key,title,name] of [['active_subjects','Active subjects','subjects'],['documents','Uploaded documents','documents'],['drafts','Draft examinations','examinations'],['ready','Ready examinations','examinations']]) {
       const card=text('article','',grid)
-      link(card,stats[key].count+' '+title,name)
+      card.className='stat-card'
+      text('h3',title,card)
+      const num=text('div',String(stats[key].count),card)
+      num.className='stat-number'
+      link(card,'View all '+title.toLowerCase(),name)
       items(card,name,stats[key].recent)
     }
   } catch (error) {
@@ -111,16 +122,29 @@ export async function subjectPicker(form, value='') {
 }
 
 async function listing(name) {
-  text('h1',labels[name])
-  link(screen,'Add '+name.slice(0,-1),name+'/new')
+  const head=text('div','')
+  head.className='page-head'
+  text('h1',labels[name],head)
+  const addBtn=text('a','+ Add '+name.slice(0,-1),head)
+  addBtn.href='#'+name+'/new'
+  addBtn.className='btn'
+
   const form=text('form','')
-  input(form,'q','Search (at least 3 characters)').maxLength=100
+  form.className='filter-bar'
+  input(form,'q','Search (3+ chars)').maxLength=100
   for (const [key,type] of Object.entries(filters[name])) {
     if (key==='subject_id') {
       const picker=await subjectPicker(form)
       picker.required=false
       picker.options[0].textContent='All subjects'
     } else input(form,key,key.replaceAll('_',' '),type,Array.isArray(type)?type[0]:'')
+  }
+  const clearBtn=text('button','Clear filters',form)
+  clearBtn.type='button'
+  clearBtn.className='outline'
+  clearBtn.onclick=()=>{
+    form.reset()
+    load()
   }
   const results=text('div','')
   let request=0, timer
@@ -189,11 +213,12 @@ routes.subjects=async (item,mode)=>{
 }
 
 export function remove(path,back) {
-  action(screen,'Delete',async()=>{
+  const btn=action(screen,'Delete',async()=>{
     if (!confirm('Permanently delete this record?')) return
     await api(path,'DELETE')
     go(back,'Deleted.')
   })
+  btn.className='danger'
 }
 
 async function documentScreen(item, mode) {
