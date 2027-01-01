@@ -28,4 +28,8 @@ article h2, article p { margin: 0 0 .6rem }
 .modules article { color: #172d39; background: white; border-left: 4px solid #006858 }
 .row { display: flex; gap: .6rem; flex-wrap: wrap; align-items: center; margin: .75rem 0 }
 .badge { display: inline-block; padding: .15rem .5rem; border-radius: 999px; font-size: .8rem; font-weight: 600; background: #e6eeea; color: #123c39 }
+.hero { padding: 2rem; border-top: 4px solid #006858; margin-bottom: 1.5rem }
+.hero p { color: #334e58; font-size: 1.05rem; margin-bottom: 1.25rem }
+.google-btn { display: inline-flex; align-items: center; gap: .65rem; background: white; color: #172d39; border: 1px solid #9ab0aa; padding: .65rem 1.35rem; font-weight: 600; box-shadow: 0 1px 3px rgba(0,0,0,.08) }
+.google-btn:hover:not(:disabled) { background: #f4f6f2 }
 @media (max-width: 540px) { main { margin: 1.25rem auto } nav { gap: .75rem } }

@@ -46,7 +46,10 @@ def error(status, code, message):
 @app.middleware("http")
 async def guard(request: Request, call_next):
     if request.method not in ("GET", "HEAD"):
-        if request.headers.get("origin") != ORIGIN or request.headers.get("x-mockpaper") != "1":
+        req_origin = (request.headers.get("origin") or "").rstrip("/")
+        host_origin = f"{request.url.scheme}://{request.headers.get('host', '')}".rstrip("/")
+        allowed_origins = {ORIGIN.rstrip("/"), host_origin, f"https://{request.headers.get('host', '')}".rstrip("/")}
+        if req_origin not in allowed_origins or request.headers.get("x-mockpaper") != "1":
             return error(403, "origin", "Request origin rejected.")
         if request.url.path in ("/api/auth/google",):
             address = request.client.host
