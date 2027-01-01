@@ -4,15 +4,19 @@ from urllib.parse import urlsplit
 from appwrite.client import Client
 from dotenv import load_dotenv
 
-load_dotenv()
+VERCEL = os.getenv("VERCEL") == "1"
+if not VERCEL:
+    load_dotenv()
 DB = os.getenv("APPWRITE_DATABASE", "mockpaper")
 BUCKET = os.getenv("APPWRITE_PDF_BUCKET", "mockpaper-pdfs")
-PDF_LIMIT = int(os.getenv("PDF_LIMIT_BYTES", "5000000"))
+MAX_PDF_BYTES = 4000000 if VERCEL else 5000000
+PDF_LIMIT = int(os.getenv("PDF_LIMIT_BYTES", str(MAX_PDF_BYTES)))
 PAGE_LIMIT = int(os.getenv("PDF_PAGE_LIMIT", "30"))
-if not 1 <= PDF_LIMIT <= 5000000 or not 1 <= PAGE_LIMIT <= 40:
+if not 1 <= PDF_LIMIT <= MAX_PDF_BYTES or not 1 <= PAGE_LIMIT <= 40:
     raise ValueError("Check PDF limits")
-ORIGIN = os.getenv("ORIGIN", "")
-SECURE = os.getenv("COOKIE_SECURE", "true") != "false"
+production_host = os.getenv("VERCEL_PROJECT_PRODUCTION_URL") if VERCEL else None
+ORIGIN = os.getenv("ORIGIN") or (f"https://{production_host}" if production_host else "")
+SECURE = VERCEL or os.getenv("COOKIE_SECURE", "true") != "false"
 
 
 def table(name):

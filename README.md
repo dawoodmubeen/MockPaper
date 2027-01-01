@@ -1,25 +1,18 @@
 # MockPaper
 
-# MockPaper – AI Examination Generator and Evaluator
+MockPaper is a student workspace for building practice exams from course materials. FastAPI serves the HTML, CSS and JavaScript frontend and the API on one origin. Appwrite Cloud provides Google authentication, TablesDB and private PDF storage. PyMuPDF extracts page text and renders printable papers.
 
-**Project Description:**
+## Project status
 
-MockPaper is an AI-powered web application designed to help students prepare for examinations by automatically generating personalized practice papers from their course syllabus, study materials, and past examination papers.
+- **Sprint 1** — Google-only sign-in, session restoration, logout, profile editing, separate student and admin dashboards, and a paginated admin directory.
+- **Sprint 2** — Subject management, private PDF upload and replacement, search and filters, dashboard counts, manual question authoring, readiness checks, preview, browser printing and PDF export.
+- **Sprint 3 planned** — AI generation and evaluation, timed attempts, autosave and feedback. Three Python workers will generate MCQs, short questions and long questions, coordinating through a barrier with failure handling.
 
-Students can upload their syllabus and past papers, select the difficulty level, and specify the total marks and examination duration. The system analyzes the uploaded material and generates a structured examination containing MCQs, short questions, and long questions while ensuring topic coverage and minimizing duplicate questions.
-
-Students can attempt the generated examination through an interactive interface with a countdown timer, question navigation, answer auto-saving, and submission functionality. After submission, the system automatically evaluates MCQs and uses AI to assess descriptive answers against expected answers and marking criteria. It then provides marks, explanations, topic-wise performance, and recommendations for improvement.
-
-**Operating System Concepts:**
-
-- **Multithreading:** Three separate threads generate MCQs, short questions, and long questions concurrently.
-- **Barrier Synchronization:** The system waits for all three threads to finish before combining the generated questions into the final examination.
-
-**Technologies:** Python, FastAPI, HTML, CSS, JavaScript, Appwrite Cloud, and planned PyMuPDF and AI services.
+The live student workflow passed. A three-question paper was saved, marked ready, edited, revalidated and exported to a one-page PDF. The exported paper contained no grading keys. The browser print dialog timed out during automation. The live project has 13 tables, 80 columns, 27 indexes and a private PDF bucket. The remaining acceptance checks are live admin access, isolation between two accounts and opt-in demo seeding. See [Sprint 2 verification](docs/sprint-2-verification.md).
 
 ## Setup and Google authentication
 
-Run the following from the repository root in PowerShell with Python 3.12. Use the final feature branch for the complete application.
+Run the following from the repository root in PowerShell with Python 3.12. Use the branch containing the complete application.
 
 ```powershell
 python -m venv .venv
@@ -54,6 +47,30 @@ Remove-Item Env:APPWRITE_KEY
 See [permissions](docs/permissions.md), [verification](docs/sprint-1-verification.md) and the [SRS amendment](docs/architecture.md).
 
 Appwrite Python SDK 29.1.0 targets Cloud 2.7.x. TablesDB uses tables, columns, rows and indexes. The Free plan allows one database with 500K reads and 250K writes per month. Check [pricing](https://appwrite.io/pricing), [free plan](https://appwrite.io/docs/advanced/billing/free) and [key scopes](https://appwrite.io/docs/advanced/platform/api-keys) before deployment. Profiles are created once and the admin directory uses cursor pagination without a total count.
+
+## Deploy to Vercel
+
+The repository includes a root FastAPI entry point, Python 3.12 configuration and a Vercel configuration that bundles the frontend. Deploy the whole repository as a FastAPI project. Use the repository root and leave build and output directory overrides empty. The homepage, static assets and API use the same HTTPS hostname.
+
+1. Import the GitHub repository into Vercel and select the production branch containing these changes. For the current review build use `feature/mockpaper-ui`. After merging, use `main`.
+2. In Project Settings → Environment Variables, set the following production values. Use the existing Appwrite project's values from the local configuration. Mark the runtime key sensitive. Never upload .env, .env.provision or the Google client secret.
+
+| Variable | Production value |
+| --- | --- |
+| APPWRITE_ENDPOINT | Regional Appwrite endpoint ending in /v1 |
+| APPWRITE_PROJECT | Existing Appwrite project ID |
+| APPWRITE_KEY | Runtime API key with sessions.write, users.read, rows.read, rows.write, files.read and files.write |
+| APPWRITE_DATABASE | mockpaper |
+| APPWRITE_PDF_BUCKET | mockpaper-pdfs |
+| ORIGIN | Exact production URL including https:// and without a trailing slash |
+| COOKIE_SECURE | true |
+| PDF_LIMIT_BYTES | 4000000 |
+| PDF_PAGE_LIMIT | 30 |
+
+3. Add the production hostname as a Web platform in Appwrite. Keep the Google Cloud redirect URI shown by Appwrite. The app's own callback is /api/auth/callback. For a custom domain, update both the Appwrite platform and ORIGIN, then redeploy. The server can use VERCEL_PROJECT_PRODUCTION_URL when ORIGIN is omitted. Preview deployments need their own exact origin and platform registration for OAuth.
+4. Deploy and check /api/health, the home page, Google login, profile restoration, a small PDF upload and an examination export. Vercel defaults to a 4.5 MB function payload limit. The 4 MB PDF cap leaves space for multipart fields. Keep the provisioning script and demo seed local. The process-local authentication limiter and write lock are per instance. Multi-instance use requires shared coordination for strict rate and concurrent write guarantees.
+
+[FastAPI deployment](https://vercel.com/docs/frameworks/backend/fastapi) · [Function limits](https://vercel.com/docs/functions/limitations) · [System variables](https://vercel.com/docs/environment-variables/system-environment-variables)
 
 ## Sprint 2
 
