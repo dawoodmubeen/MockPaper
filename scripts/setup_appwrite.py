@@ -17,7 +17,7 @@ def ensure(read, create):
     return read()
 
 
-def ready(read, create, expected):
+def ready(read, create, expected, column=None):
     item = ensure(read, create)
     deadline = monotonic() + 90
     while item.status in ("processing", "pending"):
@@ -25,7 +25,9 @@ def ready(read, create, expected):
             raise RuntimeError("Schema timeout")
         sleep(2)
         item = read()
-    if item.status != "available" or any(getattr(item, k) != v for k, v in expected.items()):
+    if column and type(item).__name__.lower() != "column" + column:
+        raise RuntimeError("Wrong column type: " + item.key)
+    if item.status != "available" or any(getattr(item, k, None) != v for k, v in expected.items()):
         raise RuntimeError("Incompatible definition: " + item.key)
 
 
@@ -33,7 +35,7 @@ def setup(db):
     ids = [table(name) for name in TABLES]
     if len(set(ids)) != len(ids) or not all(ids):
         raise RuntimeError("Invalid table IDs")
-    database = ensure(lambda: db.get_database(DB), lambda: db.create_database(DB, "MockPaper"))
+    database = ensure(lambda: db.get(DB), lambda: db.create(DB, "MockPaper"))
     if not database.enabled:
         raise RuntimeError("Database disabled")
     for name, fields in TABLES.items():
@@ -41,7 +43,7 @@ def setup(db):
         owner_read = name == "users"
         resource = ensure(lambda: db.get_table(*ref),
                           lambda: db.create_table(*ref, name, permissions=[], row_security=owner_read))
-        if resource.permissions or resource.row_security != owner_read or not resource.enabled:
+        if resource.permissions or resource.rowsecurity != owner_read or not resource.enabled:
             raise RuntimeError("Unsafe table: " + name)
         for field, spec in fields.items():
             key = field.rstrip("?")
@@ -51,7 +53,7 @@ def setup(db):
             create = getattr(db, "create_" + kind + "_column")
             ready(lambda: db.get_column(*ref, key),
                   lambda: create(*ref, key, required=required, **extra),
-                  dict(type=kind, required=required, array=False, **extra))
+                  dict(required=required, array=False, **extra), kind)
         for columns in INDEXES.get(name, []):
             key = "by_" + "_".join(columns)
             kind = "unique" if name in ("answers", "results") else "key"
