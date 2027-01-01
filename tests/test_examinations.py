@@ -29,9 +29,17 @@ def test_authoring(env):
     assert browser.get(questions).json()[0]["id"]==b["id"]
     assert browser.post(path+"/ready").json()["status"]=="ready"
     assert browser.get("/api/dashboard").json()["ready"]["count"]==1
+    import pymupdf
+    response=browser.get(path+"/print.pdf")
+    assert response.status_code==200
+    with pymupdf.open(stream=response.content,filetype="pdf") as paper:
+        text=" ".join(page.get_text() for page in paper)
+    assert "FCFS" in text and "Explain FIFO" in text
+    assert "Arrival order" not in text and "2 points per fact" not in text
     assert len(browser.get(base+"?q=Scheduling&difficulty=medium&status=ready&subject_id=subject").json()["items"])==1
     actor.id="other"
     assert browser.get(questions).status_code==404
+    assert browser.get(path+"/print.pdf").status_code==404
     assert browser.post(questions,json=MCQ).status_code==404
     actor.id="first"
     assert browser.patch(questions+"/"+a["id"],json=MCQ).status_code==200

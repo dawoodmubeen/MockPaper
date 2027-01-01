@@ -494,17 +494,27 @@ function preview(exam,rows) {
   text('p',exam.duration+' minutes · '+exam.total_marks+' marks')
   text('p',exam.instructions)
   for (const row of rows) {
-    text('h3',row.position+'. '+row.text+' ('+row.marks+' marks)')
+    text('h3',row.position+'. '+row.text+' ('+row.marks+(row.marks===1?' mark':' marks')+')')
+    if (!row.options.length) {
+      const lines=text('div','')
+      lines.className='answer-lines'
+      for (let i=0;i<(row.type==='short'?3:6);i++) text('div','',lines)
+      continue
+    }
     const list=text('ol','')
     list.type='A'
     for (const option of row.options) text('li',option,list)
   }
+  const download=decorate(text('a','Download PDF'),'download')
+  download.href='/api/examinations/'+exam.id+'/print.pdf'
+  download.className='pdf-download'
   action(screen,'Print paper',()=>window.print())
 }
 
 routes.examinations=async (item,mode,questionId)=>{
   const path='examinations/'+item?.id
   if (!item || mode==='edit') return configure(item,path,mode,questionId)
+  if (mode==='question' && !questionId) return questionEditor(item,path)
   const version=revision
   const rows=await api(path+'/questions')
   if (version!==revision) return
@@ -560,7 +570,7 @@ routes.examinations=async (item,mode,questionId)=>{
   for (const [index,row] of rows.entries()) {
     const card=text('article','')
     text('h3',row.position+'. '+row.text,card)
-    text('p',row.topic+' · '+row.type+' · '+row.marks+' marks',card)
+    text('p',row.topic+' · '+(row.type==='mcq'?'MCQ':humanize(row.type))+' · '+row.marks+(row.marks===1?' mark':' marks'),card)
     if (row.type==='mcq') {
       for (const [i,option] of row.options.entries()) text('p',option+(i===row.correct?' ✓':''),card)
     } else {
