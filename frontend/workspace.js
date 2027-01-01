@@ -1,4 +1,5 @@
 import {api, text, link, screen, status, showError, revision, render} from './app.js'
+import {decorate} from './icons.js'
 
 const labels = {subjects:'Subjects',documents:'Documents',examinations:'Examinations'}
 const routes = {}
@@ -14,7 +15,10 @@ export function input(parent, name, title, type='text', value='') {
   const label=text('label',title,parent)
   const field=document.createElement(Array.isArray(type)?'select':type==='textarea'?'textarea':'input')
   if (Array.isArray(type)) {
-    for (const option of type) text('option',option || 'All',field).value=option
+    for (const option of type) {
+      const label=option ? option[0].toUpperCase()+option.slice(1).replaceAll('_',' ') : 'All'
+      text('option',label,field).value=option
+    }
   } else if (type!=='textarea') field.type=type
   field.name=name
   if (type!=='file') field.value=value ?? ''
@@ -24,6 +28,12 @@ export function input(parent, name, title, type='text', value='') {
 
 export function action(parent, label, run) {
   const button=text('button',label,parent)
+  const icons={'Delete':'delete','Delete question':'delete','Archive':'archive','Restore':'restore',
+    'Restore draft':'restore','Validate':'check','Mark ready':'check','Move up':'up','Move down':'down',
+    'Next page':'arrow','First page':'back'}
+  decorate(button,icons[label])
+  if (label.startsWith('Delete')) button.className='danger'
+  if (label==='Mark ready') button.className='primary'
   button.type='button'
   button.onclick=()=>execute(button,run)
   return button
@@ -47,7 +57,7 @@ async function execute(button, run) {
 export function editor(title, submit) {
   text('h1',title)
   const form=text('form','')
-  const button=text('button','Save',form)
+  const button=decorate(text('button','Save',form),'check')
   form.onsubmit=event=>{
     event.preventDefault()
     execute(button,()=>submit(new FormData(form)))
@@ -89,7 +99,9 @@ export async function dashboard() {
     grid.className='modules'
     for (const [key,title,name] of [['active_subjects','Active subjects','subjects'],['documents','Uploaded documents','documents'],['drafts','Draft examinations','examinations'],['ready','Ready examinations','examinations']]) {
       const card=text('article','',grid)
-      link(card,stats[key].count+' '+title,name)
+      const heading=link(card,title,name==='examinations' ? name+'/'+(key==='drafts'?'draft':'ready') : name)
+      decorate(heading,name)
+      text('strong',String(stats[key].count),card)
       items(card,name,stats[key].recent)
     }
   } catch (error) {
@@ -114,17 +126,24 @@ export async function subjectPicker(form, value='') {
   return select
 }
 
-async function listing(name) {
+async function listing(name, initialStatus) {
   text('h1',labels[name])
   link(screen,'Add '+name.slice(0,-1),name+'/new')
   const form=text('form','')
-  input(form,'q','Search (at least 3 characters)').maxLength=100
+  form.className='filters'
+  const query=input(form,'q','Search','search')
+  query.placeholder='At least 3 characters'
+  query.maxLength=100
   for (const [key,type] of Object.entries(filters[name])) {
     if (key==='subject_id') {
       const picker=await subjectPicker(form)
       picker.required=false
       picker.options[0].textContent='All subjects'
-    } else input(form,key,key.replaceAll('_',' '),type,Array.isArray(type)?type[0]:'')
+    } else {
+      const label=key[0].toUpperCase()+key.slice(1).replaceAll('_',' ')
+      const value=key==='status' && initialStatus ? initialStatus : Array.isArray(type)?type[0]:''
+      input(form,key,label,type,value)
+    }
   }
   const results=text('div','')
   let request=0, timer
@@ -226,11 +245,11 @@ routes.documents=async (item,mode)=>{
   text('p',item.filename+' · '+item.page_count+' pages · '+item.file_size+' bytes')
   text('p',item.document_type+' · '+item.extraction_status)
   link(screen,'View subject','subjects/'+item.subject_id)
-  const preview=text('a','Preview PDF')
+  const preview=decorate(text('a','Preview PDF'),'preview')
   preview.href='/api/'+path+'/file'
   preview.target='_blank'
   preview.rel='noopener'
-  const download=text('a','Download')
+  const download=decorate(text('a','Download'),'download')
   download.href=preview.href+'?download=true'
   link(screen,'Edit document',path+'/edit')
   remove(path,'documents')
@@ -436,7 +455,7 @@ export const workspace={
     const [name,id,mode,questionId]=route.split('/')
     const version=revision
     try {
-      if (!id) return await listing(name)
+      if (!id || (name==='examinations' && ['draft','ready'].includes(id))) return await listing(name,id)
       status.textContent='Loading…'
       const item=id==='new'?null:await api(name+'/'+encodeURIComponent(id))
       if (version!==revision) return
