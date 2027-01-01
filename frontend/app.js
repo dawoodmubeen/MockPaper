@@ -1,4 +1,5 @@
 import {workspace, dashboard} from './workspace.js'
+import {decorate} from './icons.js'
 
 const screen = document.querySelector('section')
 const status = document.querySelector('[role=status]')
@@ -37,7 +38,19 @@ function text(tag, value, parent=screen) {
 }
 
 function link(parent, label, target) {
-  text('a', label, parent).href = '#'+target
+  const node=text('a', label, parent)
+  node.href='#'+target
+  const key=target.split('/')[0]
+  if (parent===nav) {
+    decorate(node,['student','admin'].includes(key)?'dashboard':key)
+    if (key===location.hash.slice(1).split('/')[0]) node.setAttribute('aria-current','page')
+  } else if (label.startsWith('Add ') || label==='Create exam' || label==='Upload PDF') {
+    decorate(node,label==='Upload PDF'?'documents':'add')
+    node.className='primary'
+  } else if (label.startsWith('Edit ') || target==='edit') decorate(node,'edit')
+  else if (label.includes('preview')) decorate(node,'preview')
+  else if (label.startsWith('Back ')) decorate(node,'back')
+  return node
 }
 
 function form(title, labels, submit) {
@@ -70,8 +83,34 @@ function form(title, labels, submit) {
 }
 
 function auth() {
-  text('h1','Sign in to MockPaper')
-  const button = text('button','Continue with Google')
+  const hero=text('div','')
+  hero.className='hero'
+  const intro=text('div','',hero)
+  const title=text('h1','Turn your notes into ',intro)
+  text('span','practice papers.',title)
+  text('p','Organize your subjects, upload PDFs and build an exam with your own questions and marking guides.',intro)
+  const button = text('button','Continue with Google',intro)
+  button.className='google'
+  const logo=document.createElement('img')
+  logo.src='/assets/google.svg'
+  logo.alt=''
+  button.prepend(logo)
+  const illustration=document.createElement('img')
+  illustration.src='/assets/paper.svg'
+  illustration.alt=''
+  illustration.className='illustration'
+  hero.append(illustration)
+  const features=text('div','')
+  features.className='features'
+  for (const [name,label,description] of [
+    ['subjects','Organize subjects','Keep course materials together.'],
+    ['documents','Upload PDFs','Extract text from notes and past papers.'],
+    ['examinations','Build a paper','Set marks, add questions and preview.']
+  ]) {
+    const card=text('article','',features)
+    decorate(text('h2',label,card),name)
+    text('p',description,card)
+  }
   button.onclick = async () => {
     button.disabled = true
     status.textContent = 'Connecting to Google…'
@@ -105,16 +144,15 @@ async function list(cursor) {
 }
 
 function studentDashboard() {
-  text('h1','Student dashboard')
-  text('p','Welcome, '+user.profile.display_name)
-  const card = text('article','')
-  text('h2','Your profile',card)
-  text('p',user.email,card)
-  for (const key of ['institution','study_level']) {
-    if (user.profile[key]) text('p',user.profile[key],card)
-  }
-  link(card, user.profile.institution && user.profile.study_level ? 'Edit profile' : 'Complete your profile','edit')
-  dashboard()
+  const header=text('div','')
+  header.className='workspace-header'
+  const greeting=text('div','',header)
+  text('h1','Welcome, '+user.profile.display_name.split(/\s+/)[0],greeting)
+  text('p','Student dashboard',greeting)
+  const actions=text('div','',header)
+  actions.className='toolbar'
+  link(actions,'Add subject','subjects/new')
+  dashboard(actions)
 }
 
 function adminDashboard() {
@@ -129,9 +167,12 @@ function adminDashboard() {
 function render() {
   revision++
   screen.replaceChildren()
+  screen.classList.remove('paper-preview')
   nav.replaceChildren()
   status.textContent=''
   const route = location.hash.slice(1) || 'dashboard'
+  document.body.classList.toggle('guest',!user)
+  screen.dataset.page=route.split('/')[0]
   if (!['dashboard','student','admin','profile','edit','users','login','login-failed'].includes(route) && !workspace.matches(route)) return text('h1','Page not found')
   if (!user) {
     if (!['login','login-failed'].includes(route)) {
@@ -152,7 +193,7 @@ function render() {
   link(nav,'Profile','profile')
   if (admin) link(nav,'Users','users')
   else for (const name of workspace.names) link(nav, name[0].toUpperCase()+name.slice(1),name)
-  const logout = text('button','Sign out',nav)
+  const logout = decorate(text('button','Sign out',nav),'logout')
   logout.onclick = async () => {
     logout.disabled=true
     try {
@@ -179,6 +220,7 @@ function render() {
   if (route==='profile') {
     text('h1','Profile')
     const details=text('dl','')
+    details.className='profile-details'
     for (const [key,label] of Object.entries({...fields,email:'Email'})) {
       text('dt',label,details)
       text('dd',key==='email'?user.email:user.profile[key] || '—',details)

@@ -108,14 +108,28 @@ def options(ws,uid):
     return ws.rows("options",[Query.equal("question_id",uid),Query.order_asc("position"),Query.limit(5)]).rows
 
 
-def author(ws,row):
-    mark=ws.get("question_marking",row.id).data
-    opts=options(ws,row.id)
+def author(row,mark,opts):
     if mark["question_id"]!=row.id or any(o.data["position"]!=i for i,o in enumerate(opts)):
         conflict("Invalid marking or option ordering.")
     answer=next((i for i,o in enumerate(opts) if o.id==mark.get("correct_option_id")),None)
     return {**public(row),"options":[o.data["text"] for o in opts],"correct":answer,
             "expected_answer":mark.get("expected_answer") or "","rubric":mark.get("rubric") or ""}
+
+
+def author_rows(ws, rows):
+    if not rows:
+        return []
+    ids=[row.id for row in rows]
+    related=[Query.equal("question_id",ids)]
+    marks=ws.rows("question_marking",[*related,Query.limit(MAX_QUESTIONS+1)]).rows
+    by_id={mark.id:mark.data for mark in marks}
+    choices=ws.rows("options",[*related,Query.order_asc("position"),Query.limit(MAX_QUESTIONS*4+1)]).rows
+    grouped={uid:[] for uid in ids}
+    for option in choices:
+        grouped[option.data["question_id"]].append(option)
+    if set(by_id)!=set(ids):
+        conflict("A question is missing its marking record.")
+    return [author(row,by_id[row.id],grouped[row.id]) for row in rows]
 
 
 def validate(ws,exam):
@@ -132,11 +146,12 @@ def validate(ws,exam):
         errors.append(f"Marks: expected {data['total_marks']}, found {marks}.")
     for source in data["source_ids"]:
         check_source(ws,data["subject_id"],source)
+    authored=author_rows(ws,rows)
     for i,row in enumerate(rows,1):
         if row.data["position"]!=i:
             errors.append(f"Question {i} has an invalid position.")
         try:
-            question=Question.model_validate({key:value for key,value in author(ws,row).items() if key in Question.model_fields})
+            question=Question.model_validate({key:value for key,value in authored[i-1].items() if key in Question.model_fields})
             if question.source_id:
                 check_source(ws,data["subject_id"],question.source_id,question.page)
         except (ValueError,Problem):
@@ -200,7 +215,7 @@ def ready(uid: str,ws=Depends(student)):
 @router.get(BASE+"/{uid}/questions")
 def authoring(uid: str,ws=Depends(student)):
     ws.get("examinations",uid)
-    return [author(ws,row) for row in questions(ws,uid)]
+    return author_rows(ws,questions(ws,uid))
 
 
 def question_for(ws,uid,qid):
@@ -248,7 +263,7 @@ def save_question(ws,uid,data,qid=None):
                 correct=option_id
         ws.create("question_marking",dict(question_id=qid,correct_option_id=correct,
                   expected_answer=data.expected_answer,rubric=data.rubric),qid,tx)
-    return author(ws,ws.get("questions",qid))
+    return {**data.model_dump(),"id":qid,"position":position,"examination_id":uid}
 
 
 @router.post(BASE+"/{uid}/questions",status_code=201)
