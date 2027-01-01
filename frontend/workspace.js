@@ -2,7 +2,11 @@ import {api, text, link, screen, status, showError, revision, render} from './ap
 
 const labels = {subjects:'Subjects',documents:'Documents',examinations:'Examinations'}
 const routes = {}
-const filters = {subjects:{status:['active','archived','all'],start:'date',end:'date'}}
+const filters = {
+  subjects: {status: ['active', 'archived', 'all'], start: 'date', end: 'date'},
+  documents: {document_type: ['all', 'syllabus', 'past_paper', 'study_material'], extraction_status: ['all', 'extracted', 'failed']},
+  examinations: {difficulty: ['all', 'easy', 'medium', 'hard'], status: ['all', 'draft', 'ready', 'archived']},
+}
 const display = item => item.name || item.title
 
 export function input(parent, name, title, type='text', value='') {
@@ -191,6 +195,317 @@ export function remove(path,back) {
     go(back,'Deleted.')
   })
 }
+
+async function documentScreen(item, mode) {
+  screen.replaceChildren()
+  if (!item) {
+    text('h1', 'Upload document')
+    const subs = await api('subjects?status=active')
+    if (!subs.items.length) {
+      text('p', 'Create an active subject first before uploading a PDF.')
+      link(screen, 'New subject', 'subjects/new')
+      return
+    }
+    const form = document.createElement('form')
+    screen.append(form)
+    const subSel = document.createElement('select')
+    subSel.name = 'subject_id'
+    for (const s of subs.items) {
+      const opt = text('option', s.name, subSel)
+      opt.value = s.id
+    }
+    text('label', 'Subject', form).append(subSel)
+    const titleInp = document.createElement('input')
+    titleInp.name = 'title'
+    titleInp.required = true
+    titleInp.maxLength = 160
+    text('label', 'Document title', form).append(titleInp)
+    const typeSel = document.createElement('select')
+    typeSel.name = 'document_type'
+    for (const t of ['syllabus', 'past_paper', 'study_material']) {
+      const opt = text('option', t.replace('_', ' '), typeSel)
+      opt.value = t
+    }
+    text('label', 'Document type', form).append(typeSel)
+    const fileInp = document.createElement('input')
+    fileInp.type = 'file'
+    fileInp.name = 'file'
+    fileInp.accept = 'application/pdf,.pdf'
+    fileInp.required = true
+    text('label', 'PDF file (max 10 MB, 100 pages)', form).append(fileInp)
+    const btn = text('button', 'Upload & extract PDF', form)
+    form.onsubmit = async e => {
+      e.preventDefault()
+      if (btn.disabled) return
+      btn.disabled = true
+      status.textContent = 'Uploading and extracting text…'
+      try {
+        const created = await api('documents', 'POST', new FormData(form))
+        go('documents/' + encodeURIComponent(created.id), 'Document uploaded and extracted.')
+      } catch (err) {
+        showError(err)
+      } finally {
+        btn.disabled = false
+      }
+    }
+    return
+  }
+
+  if (mode === 'edit') {
+    text('h1', 'Edit document')
+    const form = document.createElement('form')
+    screen.append(form)
+    const titleInp = document.createElement('input')
+    titleInp.name = 'title'
+    titleInp.required = true
+    titleInp.maxLength = 160
+    titleInp.value = item.title
+    text('label', 'Title', form).append(titleInp)
+    const typeSel = document.createElement('select')
+    typeSel.name = 'document_type'
+    for (const t of ['syllabus', 'past_paper', 'study_material']) {
+      const opt = text('option', t.replace('_', ' '), typeSel)
+      opt.value = t
+      opt.selected = item.document_type === t
+    }
+    text('label', 'Document type', form).append(typeSel)
+    const btn = text('button', 'Save changes', form)
+    form.onsubmit = async e => {
+      e.preventDefault()
+      btn.disabled = true
+      status.textContent = 'Saving…'
+      try {
+        await api('documents/' + encodeURIComponent(item.id), 'PATCH', Object.fromEntries(new FormData(form)))
+        go('documents/' + encodeURIComponent(item.id), 'Document updated.')
+      } catch (err) {
+        showError(err)
+      } finally {
+        btn.disabled = false
+      }
+    }
+    return
+  }
+
+  text('h1', item.title)
+  text('p', `${item.document_type.replace('_', ' ')} · ${item.page_count} pages · ${Math.round((item.file_size || 0) / 1024)} KB · ${item.extraction_status}`)
+  const row = text('div', '', screen)
+  row.className = 'row'
+  const previewLink = text('a', 'Preview / Download PDF', row)
+  previewLink.href = '/api/documents/' + encodeURIComponent(item.id) + '/file'
+  previewLink.target = '_blank'
+  link(row, 'Edit metadata', 'documents/' + encodeURIComponent(item.id) + '/edit')
+  action(row, 'Delete', async () => {
+    if (!confirm('Permanently delete this document?')) return
+    await api('documents/' + encodeURIComponent(item.id), 'DELETE')
+    go('documents', 'Document deleted.')
+  })
+
+  const replaceForm = document.createElement('form')
+  screen.append(replaceForm)
+  const repInp = document.createElement('input')
+  repInp.type = 'file'
+  repInp.name = 'file'
+  repInp.accept = 'application/pdf,.pdf'
+  repInp.required = true
+  text('label', 'Replace PDF file', replaceForm).append(repInp)
+  const repBtn = text('button', 'Replace PDF', replaceForm)
+  replaceForm.onsubmit = async e => {
+    e.preventDefault()
+    repBtn.disabled = true
+    status.textContent = 'Replacing PDF…'
+    try {
+      await api('documents/' + encodeURIComponent(item.id) + '/file', 'PUT', new FormData(replaceForm))
+      go('documents/' + encodeURIComponent(item.id), 'PDF replaced.')
+    } catch (err) {
+      showError(err)
+    } finally {
+      repBtn.disabled = false
+    }
+  }
+
+  text('h2', 'Extracted Pages')
+  for (const p of item.pages || []) {
+    const card = text('article', '', screen)
+    text('h3', `Page ${p.page_number} (Chunk ${p.chunk_number})`, card)
+    text('p', p.text, card)
+  }
+}
+
+async function examinationScreen(item, mode) {
+  screen.replaceChildren()
+  if (!item) {
+    text('h1', 'New examination')
+    const subs = await api('subjects?status=active')
+    if (!subs.items.length) {
+      text('p', 'Create an active subject first.')
+      link(screen, 'New subject', 'subjects/new')
+      return
+    }
+    const form = document.createElement('form')
+    screen.append(form)
+    const subSel = document.createElement('select')
+    subSel.name = 'subject_id'
+    for (const s of subs.items) {
+      const opt = text('option', s.name, subSel)
+      opt.value = s.id
+    }
+    text('label', 'Subject', form).append(subSel)
+    for (const [name, label, type, val] of [
+      ['title', 'Title', 'text', ''],
+      ['instructions', 'Instructions', 'textarea', 'Answer all questions clearly.'],
+      ['duration', 'Duration (minutes)', 'number', '60'],
+      ['total_marks', 'Total marks', 'number', '20'],
+      ['mcq_count', 'MCQ count', 'number', '2'],
+      ['short_count', 'Short question count', 'number', '1'],
+      ['long_count', 'Long question count', 'number', '1'],
+    ]) {
+      const el = document.createElement(type === 'textarea' ? 'textarea' : 'input')
+      el.name = name
+      if (type !== 'textarea') el.type = type
+      el.value = val
+      if (name !== 'instructions') el.required = true
+      text('label', label, form).append(el)
+    }
+    const diffSel = document.createElement('select')
+    diffSel.name = 'difficulty'
+    for (const d of ['easy', 'medium', 'hard']) {
+      const opt = text('option', d, diffSel)
+      opt.value = d
+    }
+    text('label', 'Difficulty', form).append(diffSel)
+    const btn = text('button', 'Create examination', form)
+    form.onsubmit = async e => {
+      e.preventDefault()
+      btn.disabled = true
+      status.textContent = 'Creating examination…'
+      try {
+        const raw = Object.fromEntries(new FormData(form))
+        for (const k of ['duration', 'total_marks', 'mcq_count', 'short_count', 'long_count']) raw[k] = Number(raw[k])
+        const created = await api('examinations', 'POST', raw)
+        go('examinations/' + encodeURIComponent(created.id), 'Examination created.')
+      } catch (err) {
+        showError(err)
+      } finally {
+        btn.disabled = false
+      }
+    }
+    return
+  }
+
+  text('h1', item.title)
+  text('p', `${item.difficulty} · ${item.duration} min · ${item.total_marks} marks · Status: ${item.status}`)
+  if (item.instructions) text('p', item.instructions)
+  const row = text('div', '', screen)
+  row.className = 'row'
+  action(row, 'Validate paper', async () => {
+    const res = await api('examinations/' + encodeURIComponent(item.id) + '/validate', 'POST')
+    status.textContent = res.valid ? 'Paper is valid and ready!' : 'Validation errors: ' + res.errors.join(' ')
+  })
+  action(row, 'Mark ready', async () => {
+    await api('examinations/' + encodeURIComponent(item.id) + '/ready', 'POST')
+    go('examinations/' + encodeURIComponent(item.id), 'Examination marked ready.')
+  })
+  action(row, 'Delete', async () => {
+    if (!confirm('Permanently delete this examination?')) return
+    await api('examinations/' + encodeURIComponent(item.id), 'DELETE')
+    go('examinations', 'Examination deleted.')
+  })
+
+  text('h2', `Questions (${(item.questions || []).length})`)
+  for (const q of item.questions || []) {
+    const card = text('article', '', screen)
+    text('h3', `Q${q.position}. [${q.type.toUpperCase()}] ${q.topic} (${q.marks} marks)`, card)
+    text('p', q.text, card)
+    if (q.type === 'mcq') {
+      const ul = text('ul', '', card)
+      for (const o of q.options || []) {
+        const isCorrect = q.marking?.correct_option_id === o.id
+        text('li', o.text + (isCorrect ? ' ✓ (Correct)' : ''), ul)
+      }
+    } else if (q.marking) {
+      text('p', 'Expected answer: ' + (q.marking.expected_answer || ''), card)
+      text('p', 'Rubric: ' + (q.marking.rubric || ''), card)
+    }
+    action(card, 'Delete question', async () => {
+      if (!confirm('Delete this question?')) return
+      await api('examinations/' + encodeURIComponent(item.id) + '/questions/' + encodeURIComponent(q.id), 'DELETE')
+      go('examinations/' + encodeURIComponent(item.id), 'Question deleted.')
+    })
+  }
+
+  text('h2', 'Add Question')
+  const qForm = document.createElement('form')
+  screen.append(qForm)
+  const qType = document.createElement('select')
+  qType.name = 'type'
+  for (const t of ['mcq', 'short', 'long']) {
+    const opt = text('option', t.toUpperCase(), qType)
+    opt.value = t
+  }
+  text('label', 'Question type', qForm).append(qType)
+  const topicInp = document.createElement('input')
+  topicInp.name = 'topic'
+  topicInp.required = true
+  text('label', 'Topic', qForm).append(topicInp)
+  const qText = document.createElement('textarea')
+  qText.name = 'text'
+  qText.required = true
+  text('label', 'Question text', qForm).append(qText)
+  const marksInp = document.createElement('input')
+  marksInp.type = 'number'
+  marksInp.name = 'marks'
+  marksInp.value = '5'
+  marksInp.required = true
+  text('label', 'Marks', qForm).append(marksInp)
+  const optsInp = document.createElement('textarea')
+  optsInp.name = 'options_raw'
+  optsInp.placeholder = 'Option A (correct)\nOption B\nOption C\nOption D'
+  text('label', 'MCQ Options (one per line; prefix or suffix "(correct)" on the right one)', qForm).append(optsInp)
+  const expInp = document.createElement('textarea')
+  expInp.name = 'expected_answer'
+  text('label', 'Expected answer (for short/long)', qForm).append(expInp)
+  const rubInp = document.createElement('textarea')
+  rubInp.name = 'rubric'
+  text('label', 'Marking rubric (for short/long)', qForm).append(rubInp)
+  const qBtn = text('button', 'Add question', qForm)
+  qForm.onsubmit = async e => {
+    e.preventDefault()
+    qBtn.disabled = true
+    status.textContent = 'Adding question…'
+    try {
+      const fd = new FormData(qForm)
+      const type = fd.get('type')
+      const payload = {
+        type,
+        topic: fd.get('topic'),
+        text: fd.get('text'),
+        marks: Number(fd.get('marks')),
+        expected_answer: fd.get('expected_answer') || '',
+        rubric: fd.get('rubric') || '',
+        options: [],
+      }
+      if (type === 'mcq') {
+        payload.options = String(fd.get('options_raw') || '')
+          .split('\n')
+          .map(l => l.trim())
+          .filter(Boolean)
+          .map(l => ({
+            text: l.replace(/\(correct\)/i, '').trim(),
+            correct: /\(correct\)/i.test(l),
+          }))
+      }
+      await api('examinations/' + encodeURIComponent(item.id) + '/questions', 'POST', payload)
+      go('examinations/' + encodeURIComponent(item.id), 'Question added.')
+    } catch (err) {
+      showError(err)
+    } finally {
+      qBtn.disabled = false
+    }
+  }
+}
+
+routes.documents = documentScreen
+routes.examinations = examinationScreen
 
 export const workspace={
   names:Object.keys(routes),

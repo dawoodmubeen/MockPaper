@@ -151,3 +151,10 @@ def dashboard(ws=Depends(student)):
         batch = ws.rows(name,[*filters_for(status=status),Query.order_desc("$createdAt"),Query.order_desc("$id"),Query.limit(3)],total=True)
         result[key] = {"count":int(batch.total),"recent":[public(row) for row in batch.rows]}
     return result
+
+
+from backend.documents import documents_router
+from backend.examinations import examinations_router
+
+router.include_router(documents_router)
+router.include_router(examinations_router)

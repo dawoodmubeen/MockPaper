@@ -1,23 +1,31 @@
 * { box-sizing: border-box }
-body { margin: 0; font: 17px/1.55 system-ui; color: #172d39; background: #f4f6f2 }
-header, nav { display: flex; align-items: center; gap: 1.4rem; flex-wrap: wrap }
-header { padding: 1rem 6%; background: #123c39; justify-content: space-between }
-header a { color: white }
-header > a { font: bold 1.7rem Georgia; text-decoration: none }
-main { width: min(92%, 680px); margin: 4rem auto; overflow-wrap: anywhere }
-h1 { font: 2.5rem Georgia; margin: 1rem 0 }
+body { margin: 0; font: 16px/1.55 system-ui, -apple-system, sans-serif; color: #172d39; background: #f4f6f2 }
+header, nav { display: flex; align-items: center; gap: 1.25rem; flex-wrap: wrap }
+header { padding: 1rem 6%; background: #123c39; justify-content: space-between; box-shadow: 0 2px 8px rgba(0,0,0,.08) }
+header a { color: white; text-decoration: none; font-weight: 500 }
+header a:hover { text-decoration: underline }
+header > a { font: bold 1.65rem Georgia, serif; text-decoration: none }
+main { width: min(94%, 860px); margin: 2.5rem auto; overflow-wrap: anywhere }
+h1 { font: 2.2rem Georgia, serif; margin: .5rem 0 1rem; color: #123c39 }
+h2 { font: 1.35rem Georgia, serif; margin: 1.2rem 0 .6rem; color: #123c39 }
 a { color: #006858; text-underline-offset: .25em }
-label, input, textarea { display: block; width: 100%; margin: .6rem 0 }
-input, textarea, button { font: inherit; padding: .65rem; border: 1px solid #7b918e; border-radius: .35rem }
-button { background: #006858; color: white; padding: .6rem 1.3rem; cursor: pointer }
-button:disabled { opacity: .65 }
-:focus-visible { outline: 3px solid #c87918; outline-offset: 3px }
-dd { margin: 0 0 1rem; white-space: pre-wrap }
-dt { font-weight: bold }
-[role=status] { color: #823b19 }
-li { padding: .65rem 0; border-bottom: 1px solid #ccd6cf }
-article { background: white; border: 1px solid #d4ded8; padding: 1.25rem; border-radius: .65rem }
+label, input, textarea, select { display: block; width: 100%; margin: .5rem 0 }
+input, textarea, select, button { font: inherit; padding: .6rem .75rem; border: 1px solid #9ab0aa; border-radius: .4rem; background: white }
+button { background: #006858; color: white; border-color: #006858; padding: .55rem 1.2rem; cursor: pointer; font-weight: 500; width: auto; display: inline-block; margin-right: .5rem }
+button:hover:not(:disabled) { background: #005245 }
+button.secondary { background: white; color: #123c39; border-color: #7b918e }
+button.danger { background: #9e2a2b; border-color: #9e2a2b }
+button:disabled { opacity: .6; cursor: not-allowed }
+:focus-visible { outline: 3px solid #c87918; outline-offset: 2px }
+dd { margin: 0 0 .9rem; white-space: pre-wrap }
+dt { font-weight: 600; color: #334e58 }
+[role=status] { color: #823b19; font-weight: 500; min-height: 1.5rem }
+ul { list-style: none; padding: 0; margin: 1rem 0 }
+li { padding: .85rem .9rem; margin-bottom: .5rem; background: white; border: 1px solid #d4ded8; border-radius: .5rem }
+article { background: white; border: 1px solid #d4ded8; padding: 1.25rem; border-radius: .65rem; box-shadow: 0 1px 3px rgba(0,0,0,.04); margin-bottom: 1rem }
 article h2, article p { margin: 0 0 .6rem }
-.modules { display: grid; gap: .8rem; grid-template-columns: repeat(auto-fit,minmax(180px,1fr)) }
-.modules article { color: #48625f; background: #e6eeea }
-@media (max-width: 540px) { main { margin: 1.5rem auto } nav { gap: .8rem } }
+.modules { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)) }
+.modules article { color: #172d39; background: white; border-left: 4px solid #006858 }
+.row { display: flex; gap: .6rem; flex-wrap: wrap; align-items: center; margin: .75rem 0 }
+.badge { display: inline-block; padding: .15rem .5rem; border-radius: 999px; font-size: .8rem; font-weight: 600; background: #e6eeea; color: #123c39 }
+@media (max-width: 540px) { main { margin: 1.25rem auto } nav { gap: .75rem } }

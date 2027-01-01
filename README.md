@@ -55,8 +55,20 @@ See [permissions](docs/permissions.md), [verification](docs/sprint-1-verificatio
 
 Appwrite Python SDK 29.1.0 targets Cloud 2.7.x. TablesDB uses tables, columns, rows and indexes. The Free plan allows one database with 500K reads and 250K writes per month. Check [pricing](https://appwrite.io/pricing), [free plan](https://appwrite.io/docs/advanced/billing/free) and [key scopes](https://appwrite.io/docs/advanced/platform/api-keys) before deployment. Profiles are created once and the admin directory uses cursor pagination without a total count.
 
-Ownership placeholders pending team assignments
+## Sprint 2 — Core Features & Vercel Deployment
 
-- Foundation and schema — [Member 1]
-- Authentication and security — [Member 2]
-- Profiles, roles and frontend — [Member 3]
+Sprint 2 completes all three core features end-to-end (Screen → FastAPI → Appwrite Cloud):
+
+1. **Subjects** (`/api/subjects`): CRUD, archive/restore, dependency-aware deletion, search & date/status filters.
+2. **Documents & PDF Extraction** (`/api/documents`): Private Appwrite Storage PDF upload, PyMuPDF text extraction (`document_pages`), protected PDF preview/download, metadata editing, safe PDF replacement, and deletion restrictions.
+3. **Examinations & Manual Question Editor** (`/api/examinations`): Paper configuration, manual MCQ/short/long question authoring with protected `question_marking`, question reordering, readiness validation, and author preview.
+
+### Vercel Deployment
+
+A `vercel.json` configuration is included at the repository root pointing to `backend/main.py`. Set `APPWRITE_ENDPOINT`, `APPWRITE_PROJECT`, `APPWRITE_KEY`, `APPWRITE_DATABASE`, `APPWRITE_BUCKET`, `ORIGIN`, and `COOKIE_SECURE=true` in Vercel Environment Variables.
+
+### Team Ownership
+
+- **Subjects** — [Member 1]
+- **Documents & PDF Extraction** — [Member 2]
+- **Examinations & Question Editor** — [Member 3]
