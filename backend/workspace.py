@@ -1,4 +1,5 @@
 from datetime import date
+import json
 from contextlib import contextmanager
 from threading import RLock
 from typing import Literal
@@ -86,8 +87,11 @@ class Workspace:
 
 
 def public(row):
-    return {"id":row.id, "created_at":row.createdat, **{k:v for k,v in row.data.items()
-            if k not in ("owner_id","storage_file_id","demo")}}
+    record = {"id":row.id, "created_at":row.createdat, **{k:v for k,v in row.data.items()
+              if k not in ("owner_id","storage_file_id","demo")}}
+    if "source_ids" in record:
+        record["source_ids"] = json.loads(record["source_ids"] or "[]")
+    return record
 
 
 def filters_for(**values):
@@ -97,6 +101,8 @@ def filters_for(**values):
 def search(value, *fields):
     if not value:
         return []
+    if len(value)>100:
+        raise Problem(422,"search","Search is limited to 100 characters.")
     value = value.strip()
     if len(value)<3:
         raise Problem(422,"search","Enter three or more characters.")

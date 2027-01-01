@@ -26,6 +26,7 @@ async function api(path, method='GET', data) {
 
 function showError(error) {
   status.textContent = error.message || 'Connection failed. Please retry.'
+  if (error.fields?.length) status.textContent += ' '+error.fields.join(', ')
 }
 
 function text(tag, value, parent=screen) {

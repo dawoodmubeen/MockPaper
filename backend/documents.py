@@ -82,8 +82,11 @@ def cleanup(ws, storage, file_id):
 
 
 def unreferenced(ws, doc):
-    for exam in ws.rows("examinations",[Query.equal("subject_id",doc.data["subject_id"]),Query.limit(101)]).rows:
-        if doc.id in (exam.data.get("source_ids") or []):
+    batch = ws.rows("examinations",[Query.equal("subject_id",doc.data["subject_id"]),Query.limit(101)])
+    if len(batch.rows)>100:
+        conflict("Too many related examinations to verify safely.")
+    for exam in batch.rows:
+        if doc.id in public(exam).get("source_ids",[]):
             conflict("This document is referenced by an examination. Remove the reference first.")
     if ws.exists("questions",source_id=doc.id):
         conflict("Remove the question source reference first.")
