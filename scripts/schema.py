@@ -1,7 +1,7 @@
 # Positive sizes are varchar lengths. A trailing ? marks optional fields.
 TABLES = {
     "users": dict(display_name=128, institution=160, study_level=80, bio=500, demo=bool),
-    "subjects": dict(owner_id=36, name=160, description=1000, status=32),
+    "subjects": {"owner_id":36, "name":160, "description":1000, "status":32, "code?":32},
     "documents": dict(owner_id=36, subject_id=36, title=160, document_type=32, storage_file_id=36, extraction_status=32),
     "examinations": dict(owner_id=36, subject_id=36, title=160, difficulty=32, duration=int, total_marks=int, status=32),
     "questions": dict(examination_id=36, type=32, topic=160, text=8000, marks=int),
@@ -13,7 +13,7 @@ TABLES = {
 }
 
 INDEXES = {
-    "subjects": [("owner_id",)],
+    "subjects": [("owner_id",), ("owner_id","status"), ("name",), ("description",)],
     "documents": [("owner_id",), ("subject_id",)],
     "examinations": [("owner_id",), ("subject_id",)],
     "questions": [("examination_id",)],

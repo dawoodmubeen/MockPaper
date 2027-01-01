@@ -68,8 +68,9 @@ async def guard(request: Request, call_next):
 
 @app.exception_handler(RequestValidationError)
 async def validation(request, exc):
-    fields = [str(e["loc"][-1]) for e in exc.errors() if e["loc"][-1] in Profile.model_fields.keys()]
-    return JSONResponse(dict(code="invalid", message="Check your profile fields.", fields=fields), 422)
+    # Avoid returning raw validation inputs or untrusted extra field names.
+    fields = [str(item["loc"][-1]) for item in exc.errors() if item["type"] != "extra_forbidden"]
+    return JSONResponse(dict(code="invalid", message="Check the highlighted fields.", fields=fields), 422)
 
 
 @app.exception_handler(AppwriteException)
@@ -204,6 +205,14 @@ def members(cursor: str | None = None, user=Depends(current)) -> Page:
     return Page(users=users, next_cursor=users[-1].id if len(batch) > 20 else None)
 
 
+from backend.workspace import router, Problem
+
+@app.exception_handler(Problem)
+async def workspace_error(request, exc):
+    return error(exc.status, exc.code, exc.message)
+
+
+app.include_router(router)
 assets = Path(__file__).resolve().parents[1] / "frontend"
 app.mount("/assets", StaticFiles(directory=assets), name="assets")
 

@@ -1,3 +1,5 @@
+import {workspace, dashboard} from './workspace.js'
+
 const screen = document.querySelector('section')
 const status = document.querySelector('[role=status]')
 const nav = document.querySelector('nav')
@@ -5,9 +7,11 @@ const fields = {display_name:'Display name', institution:'Institution', study_le
 let user, revision = 0
 
 async function api(path, method='GET', data) {
+  const multipart = data instanceof FormData
+  const headers = {'X-MockPaper':'1'}
+  if (!multipart) headers['Content-Type']='application/json'
   const response = await fetch('/api/'+path, {
-    method, headers:{'X-MockPaper':'1','Content-Type':'application/json'},
-    body:JSON.stringify(data)
+    method, headers, body:multipart ? data : JSON.stringify(data)
   })
   const result = await response.json()
   if (!response.ok) {
@@ -109,10 +113,7 @@ function studentDashboard() {
     if (user.profile[key]) text('p',user.profile[key],card)
   }
   link(card, user.profile.institution && user.profile.study_level ? 'Edit profile' : 'Complete your profile','edit')
-  text('h2','Coming in Sprint 2')
-  const modules = text('div','')
-  modules.className='modules'
-  for (const name of ['Subjects','Documents','Examinations']) text('article',name,modules)
+  dashboard()
 }
 
 function adminDashboard() {
@@ -128,8 +129,9 @@ function render() {
   revision++
   screen.replaceChildren()
   nav.replaceChildren()
+  status.textContent=''
   const route = location.hash.slice(1) || 'dashboard'
-  if (!['dashboard','student','admin','profile','edit','users','login','login-failed'].includes(route)) return text('h1','Page not found')
+  if (!['dashboard','student','admin','profile','edit','users','login','login-failed'].includes(route) && !workspace.matches(route)) return text('h1','Page not found')
   if (!user) {
     if (!['login','login-failed'].includes(route)) {
       location.hash='login'
@@ -148,6 +150,7 @@ function render() {
   if (route==='login-failed') return text('h1','Sign-in failed')
   link(nav,'Profile','profile')
   if (admin) link(nav,'Users','users')
+  else for (const name of workspace.names) link(nav, name[0].toUpperCase()+name.slice(1),name)
   const logout = text('button','Sign out',nav)
   logout.onclick = async () => {
     logout.disabled=true
@@ -163,6 +166,7 @@ function render() {
     }
   }
   if ((route==='admin' && !admin) || (route==='student' && admin)) return text('h1','Access denied')
+  if (workspace.matches(route)) return admin ? text('h1','Access denied') : workspace.open(route)
   if (route==='users') return admin ? list() : text('h1','Access denied')
   if (route==='edit') return form('Save profile', fields, async (data, version)=>{
     const updated=await api('profile','PATCH',data)
@@ -202,6 +206,7 @@ async function restore() {
   render()
 }
 
+export {api, text, link, screen, status, showError, revision, render}
 window.onhashchange=render
 window.onpageshow=event=>{ if (event.persisted) restore() }
 restore()
