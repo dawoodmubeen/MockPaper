@@ -198,7 +198,7 @@ async def workspace_error(request, exc):
     return error(exc.status, exc.code, exc.message)
 
 
-from backend import documents
+from backend import documents, examinations
 app.include_router(router)
 assets = Path(__file__).resolve().parents[1] / "frontend"
 app.mount("/assets", StaticFiles(directory=assets), name="assets")

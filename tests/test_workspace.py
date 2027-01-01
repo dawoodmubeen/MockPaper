@@ -70,6 +70,8 @@ class Memory:
                 limit=query["values"][0]
             elif method=="cursorAfter":
                 rows=rows[next(i for i,r in enumerate(rows) if r.id==query["values"][0])+1:]
+            elif method=="orderAsc":
+                rows.sort(key=lambda r:r.data.get(query["attribute"],0))
             elif not method.startswith("order"):
                 rows=[row for row in rows if match(row,query)]
         return Obj(rows=rows[:limit],total=len(rows))

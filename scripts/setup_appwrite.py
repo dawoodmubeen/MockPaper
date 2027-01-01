@@ -64,7 +64,7 @@ def setup(db):
         for columns in INDEXES.get(name, []):
             key = "by_" + "_".join(columns)
             kind = "unique" if name in ("answers", "results") else "key"
-            if name in ("document_pages","file_cleanup"):
+            if name in ("document_pages","file_cleanup","question_marking"):
                 kind = "unique"
             if columns in (("name",), ("description",), ("title",)):
                 kind = "fulltext"
