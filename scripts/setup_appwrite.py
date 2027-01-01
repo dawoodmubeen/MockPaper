@@ -1,0 +1,70 @@
+from time import monotonic, sleep
+
+from appwrite.exception import AppwriteException
+from appwrite.services.tables_db import TablesDB
+
+from backend.config import DB, client, table
+from scripts.schema import TABLES, INDEXES
+
+
+def ensure(read, create):
+    try:
+        return read()
+    except AppwriteException as exc:
+        if exc.code != 404:
+            raise
+    create()
+    return read()
+
+
+def ready(read, create, expected, column=None):
+    item = ensure(read, create)
+    deadline = monotonic() + 90
+    while item.status in ("processing", "pending"):
+        if monotonic() > deadline:
+            raise RuntimeError("Schema timeout")
+        sleep(2)
+        item = read()
+    if column and type(item).__name__.lower() != "column" + column:
+        raise RuntimeError("Wrong column type: " + item.key)
+    if item.status != "available" or any(getattr(item, k, None) != v for k, v in expected.items()):
+        raise RuntimeError("Incompatible definition: " + item.key)
+
+
+def setup(db):
+    ids = [table(name) for name in TABLES]
+    if len(set(ids)) != len(ids) or not all(ids):
+        raise RuntimeError("Invalid table IDs")
+    database = ensure(lambda: db.get(DB), lambda: db.create(DB, "MockPaper"))
+    if not database.enabled:
+        raise RuntimeError("Database disabled")
+    for name, fields in TABLES.items():
+        ref = (DB, table(name))
+        owner_read = name == "users"
+        resource = ensure(lambda: db.get_table(*ref),
+                          lambda: db.create_table(*ref, name, permissions=[], row_security=owner_read))
+        if resource.permissions or resource.rowsecurity != owner_read or not resource.enabled:
+            raise RuntimeError("Unsafe table: " + name)
+        for field, spec in fields.items():
+            key = field.rstrip("?")
+            required = key == field
+            kind = {bool:"boolean", int:"integer", float:"float", "datetime":"datetime"}.get(spec, "varchar")
+            extra = {"size": spec} if kind == "varchar" else {}
+            create = getattr(db, "create_" + kind + "_column")
+            ready(lambda: db.get_column(*ref, key),
+                  lambda: create(*ref, key, required=required, **extra),
+                  dict(required=required, array=False, **extra), kind)
+        for columns in INDEXES.get(name, []):
+            key = "by_" + "_".join(columns)
+            kind = "unique" if name in ("answers", "results") else "key"
+            ready(lambda: db.get_index(*ref, key),
+                  lambda: db.create_index(*ref, key, kind, list(columns)),
+                  dict(type=kind, columns=list(columns)))
+        print(name, "ready")
+
+
+if __name__ == "__main__":
+    try:
+        setup(TablesDB(client()))
+    except AppwriteException as exc:
+        raise SystemExit(f"Setup failed ({exc.code}). Check scopes and resources.") from None

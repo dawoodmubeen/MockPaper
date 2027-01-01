@@ -1,0 +1,141 @@
+from collections import deque
+from datetime import datetime
+from threading import Lock
+from time import monotonic
+
+from appwrite.exception import AppwriteException
+from appwrite.id import ID
+from appwrite.services.account import Account
+from fastapi import Depends, FastAPI, Request, Response
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+
+from backend.config import ORIGIN, SECURE, client
+from backend.models import Identity, Login, Profile, Register
+from backend.store import profile
+
+from contextlib import asynccontextmanager
+
+
+@asynccontextmanager
+async def lifespan(app):
+    client()
+    yield
+
+
+app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+COOKIE = "mockpaper"
+OPTIONS = dict(httponly=True, secure=SECURE, samesite="lax", path="/api")
+attempts = {}
+lock = Lock()
+
+
+def error(status, code, message):
+    return JSONResponse(dict(code=code, message=message), status)
+
+
+@app.middleware("http")
+async def guard(request: Request, call_next):
+    if request.method not in ("GET", "HEAD"):
+        if request.headers.get("origin") != ORIGIN or request.headers.get("x-mockpaper") != "1":
+            return error(403, "origin", "Request origin rejected.")
+        if request.url.path in ("/api/auth/login", "/api/auth/register"):
+            address = request.client.host
+            now = monotonic()
+            with lock:
+                for key in list(attempts):
+                    if attempts[key][-1] <= now - 60:
+                        del attempts[key]
+                times = attempts.setdefault(address, deque())
+                while times and times[0] <= now - 60:
+                    times.popleft()
+                if len(times) >= 10:
+                    return error(429, "limited", "Wait one minute before retrying.")
+                times.append(now)
+    response = await call_next(request)
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@app.exception_handler(RequestValidationError)
+async def validation(request, exc):
+    fields = [str(e["loc"][-1]) for e in exc.errors() if e["loc"][-1] in Register.model_fields.keys() | Profile.model_fields.keys()]
+    return JSONResponse(dict(code="invalid", message="Check your input and password confirmation.", fields=fields), 422)
+
+
+@app.exception_handler(AppwriteException)
+async def upstream(request, exc):
+    if exc.code == 401 and exc.type != "general_unauthorized_scope":
+        return error(401, "auth", "Check your credentials or sign in again.")
+    if exc.code == 409:
+        return error(409, "conflict", "Account already exists or data conflicts.")
+    if exc.code == 429:
+        return error(429, "limited", "Try again later.")
+    if exc.code == 400 and request.url.path.endswith("/register"):
+        return error(422, "invalid", "Check the email and password policy.")
+    return error(503, "unavailable", "Service unavailable. Please retry.")
+
+
+@app.exception_handler(Exception)
+async def unavailable(request, exc):
+    return error(503, "unavailable", "Service unavailable. Please retry.")
+
+
+@app.get("/api/health")
+def health():
+    return {"status":"ok"}
+
+
+@app.post("/api/auth/register", status_code=201)
+def register(data: Register):
+    user = Account(client()).create(ID.unique(), data.email, data.password.get_secret_value(), name=data.name)
+    try:
+        profile(user)
+    except Exception:
+        return error(503, "profile_pending", "Account created. Sign in to finish setting up your profile.")
+    return {"message":"Account created. Sign in to continue."}
+
+
+def account(request):
+    secret = request.cookies.get(COOKIE)
+    if not secret:
+        raise AppwriteException("Missing session", 401, "user_session_not_found")
+    return Account(client(secret))
+
+
+def current(request: Request):
+    return account(request).get()
+
+
+def identity(user, row):
+    return Identity(id=user.id, email=user.email, role="admin" if "admin" in user.labels else "student",
+                    profile=Profile(**{key: row.data[key] for key in Profile.model_fields}))
+
+
+@app.get("/api/auth/me")
+def me(user=Depends(current)) -> Identity:
+    return identity(user, profile(user))
+
+
+@app.post("/api/auth/login")
+def login(data: Login, response: Response) -> Identity:
+    session = Account(client()).create_email_password_session(data.email, data.password.get_secret_value())
+    authenticated = Account(client(session.secret))
+    try:
+        result = me(authenticated.get())
+        response.set_cookie(COOKIE, session.secret, expires=datetime.fromisoformat(session.expire), **OPTIONS)
+        return result
+    except Exception:
+        authenticated.delete_session("current")
+        raise
+
+
+@app.post("/api/auth/logout")
+def logout(request: Request, response: Response):
+    try:
+        account(request).delete_session("current")
+    except AppwriteException as exc:
+        if exc.code not in (401, 404):
+            raise
+    response.delete_cookie(COOKIE, **OPTIONS)
+    return {"message":"Signed out."}
