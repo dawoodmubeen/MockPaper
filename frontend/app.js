@@ -99,12 +99,28 @@ async function list(cursor) {
   }
 }
 
+function studentDashboard() {
+  text('h1','Student dashboard')
+  text('p','Welcome, '+user.profile.display_name)
+  const card = text('article','')
+  text('h2','Your profile',card)
+  text('p',user.email,card)
+  for (const key of ['institution','study_level']) {
+    if (user.profile[key]) text('p',user.profile[key],card)
+  }
+  link(card, user.profile.institution && user.profile.study_level ? 'Edit profile' : 'Complete your profile','edit')
+  text('h2','Coming in Sprint 2')
+  const modules = text('div','')
+  modules.className='modules'
+  for (const name of ['Subjects','Documents','Examinations']) text('article',name,modules)
+}
+
 function render() {
   revision++
   screen.replaceChildren()
   nav.replaceChildren()
   const route = location.hash.slice(1) || 'dashboard'
-  if (!['dashboard','profile','edit','users','login','login-failed'].includes(route)) return text('h1','Page not found')
+  if (!['dashboard','student','admin','profile','edit','users','login','login-failed'].includes(route)) return text('h1','Page not found')
   if (!user) {
     if (!['login','login-failed'].includes(route)) {
       location.hash='login'
@@ -114,7 +130,13 @@ function render() {
     return auth()
   }
   const admin = user.role==='admin'
-  link(nav,'Dashboard','dashboard')
+  const home = admin ? 'admin' : 'student'
+  link(nav,'Dashboard',home)
+  if (route==='dashboard' || route==='login') {
+    location.replace('#'+home)
+    return
+  }
+  if (route==='admin' && !admin || route==='student' && admin) return text('h1','Access denied')
   link(nav,'Profile','profile')
   if (admin) link(nav,'Users','users')
   const logout = text('button','Sign out',nav)
@@ -148,14 +170,7 @@ function render() {
     }
     return link(screen,'Edit profile','edit')
   }
-  text('h1',admin?'Admin dashboard':'Student dashboard')
-  text('p','Welcome, '+user.profile.display_name)
-  if (admin) link(screen,'View application users','users')
-  else {
-    link(screen,'Complete your profile','edit')
-    text('h2','Coming in Sprint 2')
-    for (const name of ['Subjects','Documents','Examinations']) text('p',name)
-  }
+  studentDashboard()
 }
 
 async function restore() {

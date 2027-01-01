@@ -16,4 +16,8 @@ dd { margin: 0 0 1rem; white-space: pre-wrap }
 dt { font-weight: bold }
 [role=status] { color: #823b19 }
 li { padding: .65rem 0; border-bottom: 1px solid #ccd6cf }
+article { background: white; border: 1px solid #d4ded8; padding: 1.25rem; border-radius: .65rem }
+article h2, article p { margin: 0 0 .6rem }
+.modules { display: grid; gap: .8rem; grid-template-columns: repeat(auto-fit,minmax(180px,1fr)) }
+.modules article { color: #48625f; background: #e6eeea }
 @media (max-width: 540px) { main { margin: 1.5rem auto } nav { gap: .8rem } }
