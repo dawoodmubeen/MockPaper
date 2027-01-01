@@ -63,6 +63,8 @@ def setup(db):
         for columns in INDEXES.get(name, []):
             key = "by_" + "_".join(columns)
             kind = "unique" if name in ("answers", "results") else "key"
+            if columns in (("name",), ("description",), ("title",)):
+                kind = "fulltext"
             ready(lambda: db.get_index(*ref, key),
                   lambda: db.create_index(*ref, key, kind, list(columns)),
                   dict(type=kind, columns=list(columns)))
