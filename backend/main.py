@@ -88,7 +88,7 @@ async def upstream(request, exc):
         return error(409, "conflict", "Account already exists or data conflicts.")
     if exc.code == 429:
         return error(429, "limited", "Try again later.")
-    return error(503, "unavailable", "Service unavailable. Please retry.")
+    return error(503, "unavailable", f"Appwrite error ({exc.code}, {exc.type}): {exc.message}")
 
 
 @app.exception_handler(Exception)
