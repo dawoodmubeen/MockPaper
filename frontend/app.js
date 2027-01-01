@@ -1,0 +1,207 @@
+const screen = document.querySelector('section')
+const status = document.querySelector('[role=status]')
+const nav = document.querySelector('nav')
+const fields = {display_name:'Display name', institution:'Institution', study_level:'Study level', bio:'Bio'}
+let user, revision = 0
+
+async function api(path, method='GET', data) {
+  const response = await fetch('/api/'+path, {
+    method, headers:{'X-MockPaper':'1','Content-Type':'application/json'},
+    body:JSON.stringify(data)
+  })
+  const result = await response.json()
+  if (!response.ok) {
+    if (result.code==='auth' && user) {
+      user=null
+      render()
+    }
+    throw result
+  }
+  return result
+}
+
+function showError(error) {
+  status.textContent = error.message || 'Connection failed. Please retry.'
+}
+
+function text(tag, value, parent=screen) {
+  const node = document.createElement(tag)
+  node.textContent = value
+  parent.append(node)
+  return node
+}
+
+function link(parent, label, target) {
+  text('a', label, parent).href = '#'+target
+}
+
+function form(title, labels, submit) {
+  text('h1', title)
+  const element = document.createElement('form')
+  screen.append(element)
+  for (const [key, label] of Object.entries(labels)) {
+    const input = document.createElement(key==='bio' ? 'textarea' : 'input')
+    input.name = key
+    input.required = key==='display_name'
+    input.maxLength = {institution:160, study_level:80, bio:500}[key] || 128
+    input.value = user?.profile[key] || ''
+    text('label', label, element).append(input)
+  }
+  const button = text('button', title, element)
+  element.onsubmit = async event => {
+    event.preventDefault()
+    if (button.disabled) return
+    const version=revision
+    button.disabled = true
+    status.textContent = 'Please wait…'
+    try {
+      await submit(Object.fromEntries(new FormData(element)), version)
+    } catch (error) {
+      showError(error)
+    } finally {
+      button.disabled = false
+    }
+  }
+}
+
+function auth() {
+  text('h1','Sign in to MockPaper')
+  const button = text('button','Continue with Google')
+  button.onclick = async () => {
+    button.disabled = true
+    status.textContent = 'Connecting to Google…'
+    try {
+      const {url} = await api('auth/google','POST')
+      location.assign(url)
+    } catch (error) {
+      showError(error)
+      button.disabled = false
+    }
+  }
+}
+
+async function list(cursor) {
+  const version = revision
+  screen.replaceChildren()
+  text('h1','Application users')
+  status.textContent='Loading users…'
+  try {
+    const page = await api('admin/users'+(cursor?'?cursor='+encodeURIComponent(cursor):''))
+    if (version!==revision) return
+    status.textContent=''
+    const ul = text('ul','')
+    for (const member of page.users) text('li', member.email+' · '+member.role, ul)
+    if (cursor) text('button','First page').onclick=()=>list()
+    if (page.next_cursor) text('button','Next page').onclick=()=>list(page.next_cursor)
+  } catch (error) {
+    if (error.code==='auth') return
+    showError(error)
+  }
+}
+
+function studentDashboard() {
+  text('h1','Student dashboard')
+  text('p','Welcome, '+user.profile.display_name)
+  const card = text('article','')
+  text('h2','Your profile',card)
+  text('p',user.email,card)
+  for (const key of ['institution','study_level']) {
+    if (user.profile[key]) text('p',user.profile[key],card)
+  }
+  link(card, user.profile.institution && user.profile.study_level ? 'Edit profile' : 'Complete your profile','edit')
+  text('h2','Coming in Sprint 2')
+  const modules = text('div','')
+  modules.className='modules'
+  for (const name of ['Subjects','Documents','Examinations']) text('article',name,modules)
+}
+
+function adminDashboard() {
+  text('h1','Admin dashboard')
+  text('p','Welcome, '+user.profile.display_name)
+  const card = text('article','')
+  text('h2','User directory',card)
+  text('p','Review account emails and assigned roles.',card)
+  link(card,'View application users','users')
+}
+
+function render() {
+  revision++
+  screen.replaceChildren()
+  nav.replaceChildren()
+  const route = location.hash.slice(1) || 'dashboard'
+  if (!['dashboard','student','admin','profile','edit','users','login','login-failed'].includes(route)) return text('h1','Page not found')
+  if (!user) {
+    if (!['login','login-failed'].includes(route)) {
+      location.hash='login'
+      return
+    }
+    if (route==='login-failed') status.textContent='Google sign-in failed or expired. Please try again.'
+    return auth()
+  }
+  const admin = user.role==='admin'
+  const home = admin ? 'admin' : 'student'
+  link(nav,'Dashboard',home)
+  if (route==='dashboard' || route==='login') {
+    location.replace('#'+home)
+    return
+  }
+  if (route==='login-failed') return text('h1','Sign-in failed')
+  link(nav,'Profile','profile')
+  if (admin) link(nav,'Users','users')
+  const logout = text('button','Sign out',nav)
+  logout.onclick = async () => {
+    logout.disabled=true
+    try {
+      await api('auth/logout','POST')
+      user=null
+      location.hash='login'
+      render()
+      status.textContent='Signed out.'
+    } catch (error) {
+      showError(error)
+      logout.disabled=false
+    }
+  }
+  if ((route==='admin' && !admin) || (route==='student' && admin)) return text('h1','Access denied')
+  if (route==='users') return admin ? list() : text('h1','Access denied')
+  if (route==='edit') return form('Save profile', fields, async (data, version)=>{
+    const updated=await api('profile','PATCH',data)
+    if (version!==revision) return
+    user.profile=updated
+    location.hash='profile'
+    status.textContent='Profile saved.'
+  })
+  if (route==='profile') {
+    text('h1','Profile')
+    const details=text('dl','')
+    for (const [key,label] of Object.entries({...fields,email:'Email'})) {
+      text('dt',label,details)
+      text('dd',key==='email'?user.email:user.profile[key] || '—',details)
+    }
+    return link(screen,'Edit profile','edit')
+  }
+  if (admin) return adminDashboard()
+  studentDashboard()
+}
+
+async function restore() {
+  user=null
+  screen.replaceChildren()
+  nav.replaceChildren()
+  status.textContent='Checking session…'
+  try {
+    user=await api('auth/me')
+  } catch (error) {
+    if (error.code!=='auth') {
+      showError(error)
+      text('button','Retry').onclick=restore
+      return
+    }
+  }
+  status.textContent=''
+  render()
+}
+
+window.onhashchange=render
+window.onpageshow=event=>{ if (event.persisted) restore() }
+restore()

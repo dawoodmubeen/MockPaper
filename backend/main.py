@@ -1,21 +1,30 @@
+from contextlib import asynccontextmanager
 from collections import deque
+from pathlib import Path
+
+from appwrite.query import Query
+from appwrite.services.users import Users
+from appwrite.services.tables_db import TablesDB
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from backend.config import DB, table
+from backend.models import Member, Page
 from datetime import datetime
 from threading import Lock
 from time import monotonic
 
 from appwrite.exception import AppwriteException
-from appwrite.id import ID
+from secrets import compare_digest, token_urlsafe
+from appwrite.enums.o_auth_provider import OAuthProvider
+from fastapi.responses import RedirectResponse
 from appwrite.services.account import Account
 from fastapi import Depends, FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from backend.config import ORIGIN, SECURE, client
-from backend.models import Identity, Login, Profile, Register
+from backend.models import Identity, Profile
 from backend.store import profile
-
-from contextlib import asynccontextmanager
-
 
 @asynccontextmanager
 async def lifespan(app):
@@ -39,7 +48,7 @@ async def guard(request: Request, call_next):
     if request.method not in ("GET", "HEAD"):
         if request.headers.get("origin") != ORIGIN or request.headers.get("x-mockpaper") != "1":
             return error(403, "origin", "Request origin rejected.")
-        if request.url.path in ("/api/auth/login", "/api/auth/register"):
+        if request.url.path in ("/api/auth/google",):
             address = request.client.host
             now = monotonic()
             with lock:
@@ -59,20 +68,22 @@ async def guard(request: Request, call_next):
 
 @app.exception_handler(RequestValidationError)
 async def validation(request, exc):
-    fields = [str(e["loc"][-1]) for e in exc.errors() if e["loc"][-1] in Register.model_fields.keys() | Profile.model_fields.keys()]
-    return JSONResponse(dict(code="invalid", message="Check your input and password confirmation.", fields=fields), 422)
+    fields = [str(e["loc"][-1]) for e in exc.errors() if e["loc"][-1] in Profile.model_fields.keys()]
+    return JSONResponse(dict(code="invalid", message="Check your profile fields.", fields=fields), 422)
 
 
 @app.exception_handler(AppwriteException)
 async def upstream(request, exc):
     if exc.code == 401 and exc.type != "general_unauthorized_scope":
         return error(401, "auth", "Check your credentials or sign in again.")
+    if exc.type == "project_provider_disabled":
+        return error(503, "provider", "Google sign-in is disabled in Appwrite. Contact the project administrator.")
+    if exc.code == 403:
+        return error(403, "forbidden", "Access denied.")
     if exc.code == 409:
         return error(409, "conflict", "Account already exists or data conflicts.")
     if exc.code == 429:
         return error(429, "limited", "Try again later.")
-    if exc.code == 400 and request.url.path.endswith("/register"):
-        return error(422, "invalid", "Check the email and password policy.")
     return error(503, "unavailable", "Service unavailable. Please retry.")
 
 
@@ -86,25 +97,35 @@ def health():
     return {"status":"ok"}
 
 
-@app.post("/api/auth/register", status_code=201)
-def register(data: Register):
-    user = Account(client()).create(ID.unique(), data.email, data.password.get_secret_value(), name=data.name)
-    try:
-        profile(user)
-    except Exception:
-        return error(503, "profile_pending", "Account created. Sign in to finish setting up your profile.")
-    return {"message":"Account created. Sign in to continue."}
+STATE_COOKIE = "mockpaper_oauth"
+STATE_OPTIONS = {**OPTIONS, "path": "/api/auth/callback"}
+
+
+@app.post("/api/auth/google")
+def google(response: Response):
+    state = token_urlsafe(32)
+    callback = ORIGIN + "/api/auth/callback"
+    url = Account(client()).create_o_auth2_token(
+        OAuthProvider.GOOGLE, success=callback, failure=callback, state=state
+    )
+    if not url or not url.startswith("https://"):
+        return error(503, "provider", "Google sign-in is unavailable. Check the Appwrite provider settings.")
+    response.set_cookie(STATE_COOKIE, state, max_age=600, **STATE_OPTIONS)
+    return {"url": url}
 
 
 def account(request):
     secret = request.cookies.get(COOKIE)
-    if not secret:
+    if not secret or not secret.isascii() or not secret.isprintable():
         raise AppwriteException("Missing session", 401, "user_session_not_found")
     return Account(client(secret))
 
 
 def current(request: Request):
-    return account(request).get()
+    auth = account(request)
+    if auth.get_session("current").provider != "google":
+        raise AppwriteException("Google sign-in required", 401)
+    return auth.get()
 
 
 def identity(user, row):
@@ -117,17 +138,35 @@ def me(user=Depends(current)) -> Identity:
     return identity(user, profile(user))
 
 
-@app.post("/api/auth/login")
-def login(data: Login, response: Response) -> Identity:
-    session = Account(client()).create_email_password_session(data.email, data.password.get_secret_value())
-    authenticated = Account(client(session.secret))
+@app.get("/api/auth/callback")
+def callback(request: Request):
+    response = RedirectResponse("/#login-failed", status_code=303, headers={"Referrer-Policy":"no-referrer"})
+    response.delete_cookie(STATE_COOKIE, **STATE_OPTIONS)
+    params = request.query_params
+    state = params.get("state", "")
+    expected = request.cookies.get(STATE_COOKIE, "")
+    token = params.get("tokenId")
+    secret = params.get("secret")
+    if not state or not state.isascii() or not expected.isascii() or not compare_digest(state, expected):
+        return response
+    if not token or not secret or "error" in params:
+        return response
     try:
-        result = me(authenticated.get())
-        response.set_cookie(COOKIE, session.secret, expires=datetime.fromisoformat(session.expire), **OPTIONS)
-        return result
+        session = Account(client()).create_session(token, secret)
+        if not session.secret:
+            return response
+        authenticated = Account(client(session.secret))
+        try:
+            if session.provider != "google":
+                raise ValueError("Only Google sessions are accepted")
+            profile(authenticated.get())
+            response.set_cookie(COOKIE, session.secret, expires=datetime.fromisoformat(session.expire), **OPTIONS)
+            response.headers["Location"] = "/#dashboard"
+        except Exception:
+            authenticated.delete_session("current")
     except Exception:
-        authenticated.delete_session("current")
-        raise
+        return response
+    return response
 
 
 @app.post("/api/auth/logout")
@@ -139,3 +178,36 @@ def logout(request: Request, response: Response):
             raise
     response.delete_cookie(COOKIE, **OPTIONS)
     return {"message":"Signed out."}
+
+
+@app.get("/api/profile")
+def read_profile(user=Depends(current)) -> Profile:
+    return me(user).profile
+
+
+@app.patch("/api/profile")
+def update_profile(data: Profile, user=Depends(current)) -> Profile:
+    profile(user)
+    TablesDB(client()).update_row(DB, table("users"), user.id, data.model_dump())
+    return data
+
+
+@app.get("/api/admin/users")
+def members(cursor: str | None = None, user=Depends(current)) -> Page:
+    if "admin" not in user.labels:
+        return error(403, "forbidden", "Administrator access required.")
+    queries = [Query.order_asc("$id"), Query.limit(21)]
+    if cursor:
+        queries.append(Query.cursor_after(cursor))
+    batch = Users(client()).list(queries=queries, total=False).users
+    users = [Member(id=u.id, email=u.email, role="admin" if "admin" in u.labels else "student") for u in batch[:20]]
+    return Page(users=users, next_cursor=users[-1].id if len(batch) > 20 else None)
+
+
+assets = Path(__file__).resolve().parents[1] / "frontend"
+app.mount("/assets", StaticFiles(directory=assets), name="assets")
+
+
+@app.get("/")
+def home():
+    return FileResponse(assets / "index.html")
