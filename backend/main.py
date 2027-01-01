@@ -106,9 +106,11 @@ STATE_OPTIONS = {**OPTIONS, "path": "/api/auth/callback"}
 
 
 @app.post("/api/auth/google")
-def google(response: Response):
+def google(request: Request, response: Response):
     state = token_urlsafe(32)
-    callback = ORIGIN + "/api/auth/callback"
+    host_origin = f"{request.url.scheme}://{request.headers.get('host', '')}".rstrip("/")
+    base = host_origin if host_origin.startswith("http") else ORIGIN.rstrip("/")
+    callback = base + "/api/auth/callback"
     url = Account(client()).create_o_auth2_token(
         OAuthProvider.GOOGLE, success=callback, failure=callback, state=state
     )
