@@ -7,7 +7,7 @@ from dotenv import load_dotenv
 load_dotenv()
 DB = os.getenv("APPWRITE_DATABASE", "mockpaper")
 BUCKET = os.getenv("APPWRITE_BUCKET", "mockpaper_pdfs")
-ORIGIN = os.getenv("ORIGIN", "")
+ORIGIN = os.getenv("ORIGIN") or (f"https://{os.getenv('VERCEL_URL')}" if os.getenv("VERCEL_URL") else "")
 SECURE = os.getenv("COOKIE_SECURE", "true") != "false"
 
 

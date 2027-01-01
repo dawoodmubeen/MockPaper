@@ -93,6 +93,8 @@ async def upstream(request, exc):
 
 @app.exception_handler(Exception)
 async def unavailable(request, exc):
+    if isinstance(exc, RuntimeError):
+        return error(503, "unavailable", str(exc))
     return error(503, "unavailable", "Service unavailable. Please retry.")
 
 
